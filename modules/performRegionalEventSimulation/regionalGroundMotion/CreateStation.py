@@ -801,17 +801,24 @@ def get_zTR_global(lat, lon):  # noqa: N802
     import os
     import pickle
 
-    from scipy import interpolate
+    from scipy.interpolate import RegularGridInterpolator
 
     # Loading depth to rock data
     cwd = os.path.dirname(os.path.realpath(__file__))  # noqa: PTH120
     with open(cwd + '/database/site/global_zTR_4km.pkl', 'rb') as f:  # noqa: PTH123
         zTR_global = pickle.load(f)  # noqa: S301, N806
-    # Interpolation function (linear)
-    interpFunc = interpolate.interp2d(  # noqa: N806
-        zTR_global['Longitude'], zTR_global['Latitude'], zTR_global['zTR']
+    # Interpolation function (linear) on the regular lat/lon grid
+    lat_grid = np.asarray(zTR_global['Latitude'])
+    lon_grid = np.asarray(zTR_global['Longitude'])
+    interpFunc = RegularGridInterpolator((lat_grid, lon_grid), zTR_global['zTR'])  # noqa: N806
+    # sites outside the grid are given the value at the grid edge
+    points = np.column_stack(
+        (
+            np.clip(np.asarray(lat, dtype=float), lat_grid[0], lat_grid[-1]),
+            np.clip(np.asarray(lon, dtype=float), lon_grid[0], lon_grid[-1]),
+        )
     )
-    zTR = [float(interpFunc(x, y)) for x, y in zip(lon, lat)]  # noqa: N806
+    zTR = interpFunc(points).tolist()  # noqa: N806
     # return
     return zTR  # noqa: DOC201, RET504, RUF100
 

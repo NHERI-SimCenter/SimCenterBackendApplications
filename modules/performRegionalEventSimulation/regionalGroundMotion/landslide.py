@@ -1,6 +1,6 @@
 import numpy as np  # noqa: CPY001, D100, I001, INP001, RUF100
 import rasterio as rio
-from scipy.interpolate import interp2d
+from scipy.interpolate import RegularGridInterpolator
 import sys, warnings, shapely, pandas, os  # noqa: ICN001, E401
 from pyproj import Transformer
 from pyproj import CRS
@@ -58,18 +58,16 @@ def sampleRaster(  # noqa: N802
                 raster_file.height,
                 endpoint=False,
             )
-            # create interp2d function
-            interp_function = interp2d(
-                x_tick,
-                y_tick,
+            # create interpolator on the raster grid (rows flipped so y ascends)
+            interp_function = RegularGridInterpolator(
+                (y_tick, x_tick),
                 np.flipud(raster_file.read(1)),
-                kind=interp_scheme,
+                method=interp_scheme,
+                bounds_error=False,
                 fill_value=invalid_value,
             )
             # get samples
-            sample = np.transpose(
-                [interp_function(x[i], y[i]) for i in range(n_sample)]
-            )[0]
+            sample = interp_function(np.column_stack((y, x)))
     # convert to target datatype
     if dtype is not None:
         sample = sample.astype(dtype)
@@ -258,7 +256,7 @@ def norm2_cdf_2d(x, loc, scale):
 
 def nb_round(x, decimals):  # noqa: D103
     out = np.empty_like(x)
-    return np.round_(x, decimals, out)  # noqa: NPY003, NPY201
+    return np.round(x, decimals, out)
 
 
 def erfinv_coeff(order=20):  # noqa: D103

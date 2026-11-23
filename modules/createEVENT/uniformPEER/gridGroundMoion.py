@@ -738,10 +738,19 @@ class gmCluster:  # noqa: D101
             xx = np.linspace(lowerboundX, upperboundX, 20)
             yy = np.linspace(lowerboundY, upperboundY, 20)
             xxx, yyy = np.meshgrid(xx, yy)
-            f = interpolate.interp2d(
-                (X.reshape(-1)), (Y.reshape(-1)), flat_grid_error
+            points = (X.reshape(-1), Y.reshape(-1))
+            zzz = interpolate.griddata(
+                points, flat_grid_error, (xxx, yyy), method='linear'
             )
-            zzz = f(xx, yy)
+            # plot area extends 5% past the data; fill that border from nearest point
+            outside = np.isnan(zzz)
+            if outside.any():
+                zzz[outside] = interpolate.griddata(
+                    points,
+                    flat_grid_error,
+                    (xxx[outside], yyy[outside]),
+                    method='nearest',
+                )
 
             #
             # Figure
