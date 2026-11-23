@@ -52,6 +52,7 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy import signal
+from scipy.integrate import trapezoid
 
 
 def readPressureProbes(fileName):  # noqa: N802, N803
@@ -479,7 +480,7 @@ def calculate_length_scale(u, uav, dt, min_corr=0.0):
 
     corr = corr[:loc]
 
-    L = uav * np.trapz(corr, dx=dt)  # noqa: NPY201, N806
+    L = uav * trapezoid(corr, dx=dt)  # noqa: N806
 
     return L  # noqa: DOC201, RET504, RUF100
 

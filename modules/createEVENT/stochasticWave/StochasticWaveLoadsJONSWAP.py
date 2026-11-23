@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from numpy.random import seed, uniform
+from scipy.integrate import trapezoid
 from welib.tools.figure import defaultRC
 
 defaultRC()
@@ -202,11 +203,11 @@ def ReadAIM(filenameAIM, getRV):  # noqa: C901, N802, N803, D103, PLR0915
                 u0, du0 = kinematics2d(a, freq, k, eps, h, t, z)
                 # Wave loads with Wheeler
                 p_tot = inline_load(u, du, D, CD, CM, rho)
-                vF[it] = np.trapz(p_tot, z)  # [N]  # noqa: NPY201
-                vM[it] = np.trapz(p_tot * (z - z_ref), z)  # [Nm]  # noqa: NPY201
+                vF[it] = trapezoid(p_tot, z)  # [N]
+                vM[it] = trapezoid(p_tot * (z - z_ref), z)  # [Nm]
 
                 for zi in range(nz):
-                    VFs[it, zi] = np.trapz(p_tot[: (zi + 1)], z[: (zi + 1)])  # noqa: NPY201
+                    VFs[it, zi] = trapezoid(p_tot[: (zi + 1)], z[: (zi + 1)])
 
                 # Wave loads without Wheeler
                 # p_tot0 = inline_load(u0, du0, D, CD, CM, rho)
