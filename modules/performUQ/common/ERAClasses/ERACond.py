@@ -328,15 +328,15 @@ class ERACond:
                         - stats.norm.cdf(a[i], param[0], param[1])  # noqa: B023
                     )
                     expec_eq = (
-                        integrate.quadrature(lambda x: x * f(x), a[i], b[i])[0]  # noqa: B023
+                        integrate.quad(lambda x: x * f(x), a[i], b[i])[0]  # noqa: B023
                         - mean  # noqa: B023
                     )
                     std_eq = (
                         np.sqrt(
-                            integrate.quadrature(lambda x: x**2 * f(x), a[i], b[i])[  # noqa: B023
+                            integrate.quad(lambda x: x**2 * f(x), a[i], b[i])[  # noqa: B023
                                 0
                             ]
-                            - (integrate.quadrature(lambda x: x * f(x), a[i], b[i]))[  # noqa: B023
+                            - (integrate.quad(lambda x: x * f(x), a[i], b[i]))[  # noqa: B023
                                 0
                             ]
                             ** 2
