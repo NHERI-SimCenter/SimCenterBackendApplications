@@ -1047,53 +1047,59 @@ def _resolve_vs30_model_name(vs30model):
     if 'Thompson' in vs30model:
         # Unqualified or 2022-era "Thompson" string → newest map.
         return 'Thompson VS30 Map (2022)'
-    # Fall through with the original string; OpenSHA will simply find no
-    # matching provider and the caller will see NaN values.
+    # Fall through with the original string. If no enabled provider has
+    # that name, `get_site_vs30_from_opensha` returns an empty list.
     return vs30model
 
 
-def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):  # noqa: D103
+def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
+    """Return Vs30 in m/s at a sequence of sites from the selected OpenSHA map.
+
+    `vs30model` is resolved by `_resolve_vs30_model_name` and selects one
+    enabled provider of OpenSHA's default list by name. That provider gets
+    one `getValues` call that carries all sites, and the global
+    topographic-slope model gets one for the sites where the selected map
+    has no value. The result is an empty list when no enabled provider has
+    the name.
+
+    Parameters
+    ----------
+    lat, lon : sequence of float
+        Latitude and longitude of each site.
+    """
     vs30model = _resolve_vs30_model_name(vs30model)
-    sites = ArrayList()  # noqa: F405
-    num_sites = len(lat)
-    for i in range(num_sites):
-        sites.add(Site(Location(lat[i], lon[i])))  # noqa: F405
+    defaults = OrderedSiteDataProviderList.createSiteDataProviderDefaults()
+    providers = {}
+    for provider in defaults.getEnabledProviders():
+        providers.setdefault(str(provider.getName()), provider)
+    if vs30model not in providers:
+        return []
 
-    siteDataProviders = OrderedSiteDataProviderList.createSiteDataProviderDefaults()  # noqa: N806, F405
-    siteData = siteDataProviders.getAllAvailableData(sites)  # noqa: N806
-
-    vs30 = []
-    for i in range(int(siteData.size())):
-        cur_siteData = siteData.get(i)  # noqa: N806
-        if str(cur_siteData.getSourceName()) == vs30model:
-            vs30 = [
-                float(cur_siteData.getValue(x).getValue()) for x in range(num_sites)
-            ]
-            break
-        else:  # noqa: RET508
-            continue
+    locs = LocationList()
+    for i in range(len(lat)):
+        locs.add(Location(lat[i], lon[i]))
+    vs30 = [float(value) for value in providers[vs30model].getValues(locs)]
 
     # The selected Vs30 map may return NaN for cells outside its coverage
     # (e.g. Wills 2015 / Thompson outside California, offshore cells). Fall
     # back to the global topographic-slope model for those sites. Look up
     # the fallback provider by name so an upstream reorder of the provider
     # list does not silently route this code to the wrong dataset.
-    if any([np.isnan(x) for x in vs30]):  # noqa: C419
+    non_list = np.where(np.isnan(vs30))[0].tolist()
+    if non_list:
         fallback_name = 'Global Vs30 from Topographic Slope (Wald & Allen 2008)'
-        fallback_provider_data = None
-        for i in range(int(siteData.size())):
-            if str(siteData.get(i).getSourceName()) == fallback_name:
-                fallback_provider_data = siteData.get(i)
-                break
-        if fallback_provider_data is None:
+        if fallback_name not in providers:
             print(  # noqa: T201
                 f'FetchOpenSHA: fallback Vs30 provider "{fallback_name}" '
                 f'not found; leaving NaN Vs30 values unchanged.'
             )
         else:
-            non_list = np.where(np.isnan(vs30))[0].tolist()
+            fallback_locs = LocationList()
             for i in non_list:
-                vs30[i] = float(fallback_provider_data.getValue(i).getValue())
+                fallback_locs.add(locs.get(i))
+            fallback_values = providers[fallback_name].getValues(fallback_locs)
+            for i, value in enumerate(fallback_values):
+                vs30[non_list[i]] = float(value)
 
     return vs30
 

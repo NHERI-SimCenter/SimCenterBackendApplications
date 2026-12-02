@@ -617,6 +617,29 @@ def run_tests():
     except Exception as e:
         report('6.6 Z1.0 and Z2.5 fetch (three sites)', 'skip', str(e))
 
+    try:
+        print('       Fetching Vs30 at a site outside the selected map...')
+        # Los Angeles, and a site in Nebraska that the California map
+        # does not cover
+        vs30_sites = get_site_vs30_from_opensha(
+            [34.0522, 40.0],
+            [-118.2437, -100.0],
+            vs30model='CGS/Wills VS30 Map (2015)',
+        )
+        vs30_global = get_site_vs30_from_opensha(
+            [40.0],
+            [-100.0],
+            vs30model='Global Vs30 from Topographic Slope (Wald & Allen 2008)',
+        )
+        print(f'       Vs30: {vs30_sites} m/s')
+        assert vs30_sites[0] > 0
+        assert vs30_sites[1] == vs30_global[0]
+        report('6.7 Vs30 fetch (fallback outside the map)', True)
+    except AssertionError as e:
+        report('6.7 Vs30 fetch (fallback outside the map)', False, str(e))
+    except Exception as e:
+        report('6.7 Vs30 fetch (fallback outside the map)', 'skip', str(e))
+
     # ==========================================================
     print('\n' + '=' * 70)
     print('TEST GROUP 7: Helper Functions')
