@@ -24,10 +24,11 @@ if 'stampede2' not in socket.gethostname():
             jvmpath=GlobalVariable.find_compatible_jvm_path(),
         )
 
+from java.io import IOException
 from java.util import ArrayList
 from org.opensha.commons.data import Site
 from org.opensha.commons.data.siteData import OrderedSiteDataProviderList
-from org.opensha.commons.geo import Location
+from org.opensha.commons.geo import Location, LocationList
 from org.opensha.commons.param.event import ParameterChangeWarningListener
 from org.opensha.sha.earthquake import EqkRupture
 from org.opensha.sha.earthquake.param import (
@@ -75,6 +76,7 @@ try:
 except ModuleNotFoundError:
     MeanUCERF3 = jpype.JClass('scratch.UCERF3.erf.mean.MeanUCERF3')
 
+import FetchOpenSHA
 from FetchOpenSHA import (
     CreateIMRInstance,
     get_IM,
@@ -639,6 +641,71 @@ def run_tests():
         report('6.7 Vs30 fetch (fallback outside the map)', False, str(e))
     except Exception as e:
         report('6.7 Vs30 fetch (fallback outside the map)', 'skip', str(e))
+
+    try:
+        print('       Failing requests of a stand-in provider...')
+
+        class FailingProvider:
+            """Stand-in provider whose first `failures` requests raise `error`."""
+
+            def __init__(self, failures, error):
+                self.failures = failures
+                self.error = error
+                self.requests = 0
+
+            def getName(self):  # noqa: N802
+                return 'stand-in'
+
+            def getDataType(self):  # noqa: N802
+                return 'Depth to Vs = 1.0 km/sec'
+
+            def getValues(self, locs):  # noqa: N802
+                self.requests += 1
+                if self.requests <= self.failures:
+                    raise self.error
+                return [0.5] * int(locs.size())
+
+        locs = LocationList()
+        locs.add(Location(34.0, -118.0))
+        locs.add(Location(35.0, -119.0))
+        timeout = IOException('Connection timed out: connect')
+        real_wait = FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC
+        FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC = 0
+        try:
+            # Two failures: the third request succeeds.
+            provider = FailingProvider(2, timeout)
+            values = FetchOpenSHA._get_values_from_opensha(provider, locs)
+            assert values == [0.5, 0.5]
+            assert provider.requests == 3
+
+            # A failure on every attempt: RuntimeError after the third.
+            provider = FailingProvider(4, timeout)
+            message = ''
+            cause = None
+            try:
+                FetchOpenSHA._get_values_from_opensha(provider, locs)
+            except RuntimeError as e:
+                message = str(e)
+                cause = e.__cause__
+            assert 'stand-in' in message
+            assert 'timed out' in message
+            assert cause is timeout
+            assert provider.requests == 3
+
+            # An error other than IOException is not retried.
+            provider = FailingProvider(1, ValueError('not a network error'))
+            message = ''
+            try:
+                FetchOpenSHA._get_values_from_opensha(provider, locs)
+            except ValueError as e:
+                message = str(e)
+            assert message == 'not a network error'
+            assert provider.requests == 1
+        finally:
+            FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC = real_wait
+        report('6.8 Site-data request retry', True)
+    except Exception as e:
+        report('6.8 Site-data request retry', False, str(e))
 
     # ==========================================================
     print('\n' + '=' * 70)

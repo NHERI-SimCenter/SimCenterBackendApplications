@@ -41,6 +41,7 @@ import numpy as np  # noqa: I001
 import pandas as pd
 import ujson
 import socket
+import time
 import psutil
 import GlobalVariable
 import shapely
@@ -63,6 +64,7 @@ if 'stampede2' not in socket.gethostname():
             jvmpath=GlobalVariable.find_compatible_jvm_path(),
         )
 
+from java.io import IOException
 from java.lang import Class, Double
 from java.util import ArrayList, Arrays
 from org.opensha.commons.data import Site, TimeSpan
@@ -1052,6 +1054,54 @@ def _resolve_vs30_model_name(vs30model):
     return vs30model
 
 
+# Number of times one site-data request is sent to the OpenSHA server
+# before the lookup fails, and the wait between two attempts.
+_OPENSHA_REQUEST_ATTEMPTS = 3
+_OPENSHA_RETRY_WAIT_SEC = 5
+
+
+def _get_values_from_opensha(provider, locs):
+    """Return the values of `provider` at `locs`, repeating a failed request.
+
+    A `getValues` call that raises a Java IOException, such as a connection
+    timeout, is sent again after `_OPENSHA_RETRY_WAIT_SEC` seconds, up to
+    `_OPENSHA_REQUEST_ATTEMPTS` attempts in all. Any other exception passes
+    through.
+
+    Returns
+    -------
+    java.util.List
+        The provider's values, one per location.
+
+    Raises
+    ------
+    RuntimeError
+        If every attempt raises an IOException.
+    """
+    name = str(provider.getName())
+    for attempt in range(1, _OPENSHA_REQUEST_ATTEMPTS):
+        try:
+            return provider.getValues(locs)
+        except IOException as exc:  # noqa: PERF203
+            print(  # noqa: T201
+                f'FetchOpenSHA: request for "{name}" failed ({exc}). '
+                f'Retrying in {_OPENSHA_RETRY_WAIT_SEC} s (attempt '
+                f'{attempt + 1} of {_OPENSHA_REQUEST_ATTEMPTS}).'
+            )
+            time.sleep(_OPENSHA_RETRY_WAIT_SEC)
+    try:
+        return provider.getValues(locs)
+    except IOException as exc:
+        msg = (
+            f'FetchOpenSHA: the request to the OpenSHA server for '
+            f'"{name}" ({provider.getDataType()}) failed '
+            f'{_OPENSHA_REQUEST_ATTEMPTS} times. Last error: {exc}. '
+            f'Check the internet connection and run again later, or enter '
+            f'the values with the User-specified option.'
+        )
+        raise RuntimeError(msg) from exc
+
+
 def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
     """Return Vs30 in m/s at a sequence of sites from the selected OpenSHA map.
 
@@ -1061,6 +1111,9 @@ def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
     topographic-slope model gets one for the sites where the selected map
     has no value. The result is an empty list when no enabled provider has
     the name.
+
+    Requests go through `_get_values_from_opensha`, which repeats a failed
+    one.
 
     Parameters
     ----------
@@ -1078,7 +1131,10 @@ def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
     locs = LocationList()
     for i in range(len(lat)):
         locs.add(Location(lat[i], lon[i]))
-    vs30 = [float(value) for value in providers[vs30model].getValues(locs)]
+    vs30 = [
+        float(value)
+        for value in _get_values_from_opensha(providers[vs30model], locs)
+    ]
 
     # The selected Vs30 map may return NaN for cells outside its coverage
     # (e.g. Wills 2015 / Thompson outside California, offshore cells). Fall
@@ -1097,7 +1153,9 @@ def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
             fallback_locs = LocationList()
             for i in non_list:
                 fallback_locs.add(locs.get(i))
-            fallback_values = providers[fallback_name].getValues(fallback_locs)
+            fallback_values = _get_values_from_opensha(
+                providers[fallback_name], fallback_locs
+            )
             for i, value in enumerate(fallback_values):
                 vs30[non_list[i]] = float(value)
 
@@ -1111,7 +1169,8 @@ def _fetch_z_from_opensha(lat, lon, data_type, model_name):
     every site it is asked about. In the default sequence, a site takes the
     value of the first provider in OpenSHA's default order that has data
     for it, and each provider is asked only for the sites that the
-    providers before it left without a value.
+    providers before it left without a value. Requests go through
+    `_get_values_from_opensha`, which repeats a failed one.
 
     Parameters
     ----------
@@ -1157,7 +1216,9 @@ def _fetch_z_from_opensha(lat, lon, data_type, model_name):
         locs = LocationList()
         for i in missing:
             locs.add(Location(float(lats[i]), float(lons[i])))
-        z[missing] = [float(value) for value in provider.getValues(locs)]
+        z[missing] = [
+            float(value) for value in _get_values_from_opensha(provider, locs)
+        ]
     z *= 1000.0
     return float(z[0]) if np.ndim(lat) == 0 else z.tolist()
 
