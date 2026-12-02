@@ -707,6 +707,38 @@ def run_tests():
     except Exception as e:
         report('6.8 Site-data request retry', False, str(e))
 
+    try:
+        print('       Fetching Z from models outside the default list...')
+        z1_cs18 = get_site_z1pt0_from_opensha(
+            34.0522,
+            -118.2437,
+            model_name='SCEC CyberShake Study 18.8 Stitched Basin Depth',
+        )
+        z25_cs24 = get_site_z2pt5_from_opensha(
+            37.7749,
+            -122.4194,
+            model_name='SCEC CyberShake Study 24.8 Stitched Basin Depth',
+        )
+        z25_m01 = get_site_z2pt5_from_opensha(
+            34.0522,
+            -118.2437,
+            model_name=(
+                'SCEC Community Velocity Model Version 4, Iteration 26, '
+                'M01 w/ Taper, Basin Depth'
+            ),
+        )
+        print(f'       Z1.0 (CyberShake 18.8, LA): {z1_cs18:.1f} m')
+        print(f'       Z2.5 (CyberShake 24.8, SF): {z25_cs24:.1f} m')
+        print(f'       Z2.5 (CVM4i26 M01 with taper, LA): {z25_m01:.1f} m')
+        assert z1_cs18 > 0
+        assert z25_cs24 > 0
+        assert z25_m01 > 0
+        report('6.9 Z fetch (models outside the default list)', True)
+    except AssertionError as e:
+        report('6.9 Z fetch (models outside the default list)', False, str(e))
+    except Exception as e:
+        report('6.9 Z fetch (models outside the default list)', 'skip', str(e))
+
     # ==========================================================
     print('\n' + '=' * 70)
     print('TEST GROUP 7: Helper Functions')

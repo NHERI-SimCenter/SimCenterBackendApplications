@@ -69,6 +69,11 @@ from java.lang import Class, Double
 from java.util import ArrayList, Arrays
 from org.opensha.commons.data import Site, TimeSpan
 from org.opensha.commons.data.siteData import OrderedSiteDataProviderList, SiteData
+from org.opensha.commons.data.siteData.impl import (
+    CS_Study18_8_BasinDepth,
+    CS_Study24_8_BasinDepth,
+    CVM4i26_M01_TaperBasinDepth,
+)
 from org.opensha.commons.geo import Location, LocationList
 from org.opensha.commons.param import Parameter
 from org.opensha.commons.param.event import ParameterChangeWarningListener
@@ -1182,14 +1187,18 @@ def _fetch_z_from_opensha(lat, lon, data_type, model_name):
     model_name : str or None
         None or 'OpenSHA default model' selects the default sequence. Any
         other value is the name of one basin-depth provider, as its
-        `getName()` returns it, and only that provider is asked.
+        `getName()` returns it, and only that provider is asked. It can
+        name an enabled provider of OpenSHA's default list or one of three
+        providers the list leaves out: CyberShake 18.8, CyberShake 24.8,
+        and CVM4i26 M01 with taper.
 
     Returns
     -------
     float or list of float
         Depth in meters, a float for one site and a list for a sequence.
-        A site is NaN where no selected provider has data for it, and
-        every site is NaN when no provider has the name `model_name`.
+        A site is NaN where no selected provider has data for it. When
+        no provider has the name `model_name`, every site is NaN and a
+        notice is printed.
     """
     lats = np.atleast_1d(lat)
     lons = np.atleast_1d(lon)
@@ -1197,11 +1206,21 @@ def _fetch_z_from_opensha(lat, lon, data_type, model_name):
         model_name is None or model_name == 'OpenSHA default model'
     )
     providers = OrderedSiteDataProviderList.createSiteDataProviderDefaults()
+    candidates = list(providers.getEnabledProviders())
+    if not use_default_sequence:
+        # Basin-depth models that the OpenSHA server holds and the default
+        # list leaves out. `CreateStation._OPENSHA_BASIN_DEPTH_NAMES` holds
+        # their names, which `create_stations` needs to accept them.
+        candidates += [
+            CS_Study18_8_BasinDepth(data_type),
+            CS_Study24_8_BasinDepth(data_type),
+            CVM4i26_M01_TaperBasinDepth(data_type),
+        ]
     z = np.full(len(lats), np.nan)
     # OpenSHA's default list holds the CCA i6 provider twice for each
     # depth. Each name is asked once.
     queried = set()
-    for provider in providers.getEnabledProviders():
+    for provider in candidates:
         name = str(provider.getName())
         if (
             str(provider.getDataType()) != data_type
@@ -1219,6 +1238,12 @@ def _fetch_z_from_opensha(lat, lon, data_type, model_name):
         z[missing] = [
             float(value) for value in _get_values_from_opensha(provider, locs)
         ]
+    if not use_default_sequence and len(lats) and model_name not in queried:
+        print(  # noqa: T201
+            f'FetchOpenSHA: "{model_name}" is not among the OpenSHA '
+            f'providers of {data_type} that can be selected by name. No '
+            f'site gets a value from OpenSHA.'
+        )
     z *= 1000.0
     return float(z[0]) if np.ndim(lat) == 0 else z.tolist()
 
