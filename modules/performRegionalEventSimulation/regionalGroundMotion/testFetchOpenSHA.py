@@ -596,6 +596,27 @@ def run_tests():
     except Exception as e:
         report('6.5 Z2.5 fetch (LA)', 'skip', str(e))
 
+    try:
+        print('       Fetching Z1.0 and Z2.5 for three sites in one call...')
+        # Los Angeles, San Francisco, and a site outside every basin model
+        lats = [34.0522, 37.7749, 40.0]
+        lons = [-118.2437, -122.4194, -100.0]
+        z1_sites = get_site_z1pt0_from_opensha(lats, lons)
+        z25_sites = get_site_z2pt5_from_opensha(lats, lons)
+        print(f'       Z1.0: {z1_sites} m')
+        print(f'       Z2.5: {z25_sites} m')
+        assert z1_sites[0] == get_site_z1pt0_from_opensha(lats[0], lons[0])
+        assert z25_sites[0] == get_site_z2pt5_from_opensha(lats[0], lons[0])
+        assert z1_sites[1] > 0
+        assert z25_sites[1] > 0
+        assert np.isnan(z1_sites[2])
+        assert np.isnan(z25_sites[2])
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', True)
+    except AssertionError as e:
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', False, str(e))
+    except Exception as e:
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', 'skip', str(e))
+
     # ==========================================================
     print('\n' + '=' * 70)
     print('TEST GROUP 7: Helper Functions')

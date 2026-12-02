@@ -67,7 +67,7 @@ from java.lang import Class, Double
 from java.util import ArrayList, Arrays
 from org.opensha.commons.data import Site, TimeSpan
 from org.opensha.commons.data.siteData import OrderedSiteDataProviderList, SiteData
-from org.opensha.commons.geo import Location
+from org.opensha.commons.geo import Location, LocationList
 from org.opensha.commons.param import Parameter
 from org.opensha.commons.param.event import ParameterChangeWarningListener
 from org.opensha.sha.earthquake import EqkRupture
@@ -1099,44 +1099,68 @@ def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
 
 
 def _fetch_z_from_opensha(lat, lon, data_type, model_name):
-    """Fetch Z1.0 or Z2.5 (in km) at a single site from OpenSHA.
+    """Fetch Z1.0 or Z2.5 from OpenSHA for one site or for many.
 
-    When `model_name` is None or 'OpenSHA default model', returns the value
-    from the first provider in OpenSHA's default order that has non-NaN
-    data for the site (sequenced fallback). When `model_name` is a specific
-    OpenSHA basin-depth provider NAME (matching `getSourceName()`), returns
-    the value from that provider only; NaN if the provider has no data
-    for the site or is not in the list.
+    Each provider that is asked gets one `getValues` call, which carries
+    every site it is asked about. In the default sequence, a site takes the
+    value of the first provider in OpenSHA's default order that has data
+    for it, and each provider is asked only for the sites that the
+    providers before it left without a value.
+
+    Parameters
+    ----------
+    lat, lon : float or sequence of float
+        Latitude and longitude of one site, or of each site.
+    data_type : str
+        OpenSHA data type, 'Depth to Vs = 1.0 km/sec' or
+        'Depth to Vs = 2.5 km/sec'.
+    model_name : str or None
+        None or 'OpenSHA default model' selects the default sequence. Any
+        other value is the name of one basin-depth provider, as its
+        `getName()` returns it, and only that provider is asked.
+
+    Returns
+    -------
+    float or list of float
+        Depth in meters, a float for one site and a list for a sequence.
+        A site is NaN where no selected provider has data for it, and
+        every site is NaN when no provider has the name `model_name`.
     """
-    sites = ArrayList()  # noqa: F405
-    sites.add(Site(Location(lat, lon)))  # noqa: F405
-    siteDataProviders = OrderedSiteDataProviderList.createSiteDataProviderDefaults()  # noqa: N806, F405
-    siteData = siteDataProviders.getAllAvailableData(sites)  # noqa: N806
-
+    lats = np.atleast_1d(lat)
+    lons = np.atleast_1d(lon)
     use_default_sequence = (
         model_name is None or model_name == 'OpenSHA default model'
     )
-    z = float('nan')
-    for data in siteData:
-        if str(data.getValue(0).getDataType()) != data_type:
+    providers = OrderedSiteDataProviderList.createSiteDataProviderDefaults()
+    z = np.full(len(lats), np.nan)
+    # OpenSHA's default list holds the CCA i6 provider twice for each
+    # depth. Each name is asked once.
+    queried = set()
+    for provider in providers.getEnabledProviders():
+        name = str(provider.getName())
+        if (
+            str(provider.getDataType()) != data_type
+            or name in queried
+            or (not use_default_sequence and name != model_name)
+        ):
             continue
-        if not use_default_sequence and str(data.getSourceName()) != model_name:
-            continue
-        candidate = float(data.getValue(0).getValue())
-        if not np.isnan(candidate):
-            z = candidate
+        missing = np.flatnonzero(np.isnan(z))
+        if missing.size == 0:
             break
-        if not use_default_sequence:
-            # Asked for a specific model and it returned NaN here.
-            break
-    return z
+        queried.add(name)
+        locs = LocationList()
+        for i in missing:
+            locs.add(Location(float(lats[i]), float(lons[i])))
+        z[missing] = [float(value) for value in provider.getValues(locs)]
+    z *= 1000.0
+    return float(z[0]) if np.ndim(lat) == 0 else z.tolist()
 
 
-def get_site_z1pt0_from_opensha(lat, lon, model_name=None):  # noqa: D103
-    z = _fetch_z_from_opensha(lat, lon, 'Depth to Vs = 1.0 km/sec', model_name)
-    return z * 1000.0
+def get_site_z1pt0_from_opensha(lat, lon, model_name=None):
+    """Return Z1.0 in meters from OpenSHA, as `_fetch_z_from_opensha` describes."""
+    return _fetch_z_from_opensha(lat, lon, 'Depth to Vs = 1.0 km/sec', model_name)
 
 
-def get_site_z2pt5_from_opensha(lat, lon, model_name=None):  # noqa: D103
-    z = _fetch_z_from_opensha(lat, lon, 'Depth to Vs = 2.5 km/sec', model_name)
-    return z * 1000.0
+def get_site_z2pt5_from_opensha(lat, lon, model_name=None):
+    """Return Z2.5 in meters from OpenSHA, as `_fetch_z_from_opensha` describes."""
+    return _fetch_z_from_opensha(lat, lon, 'Depth to Vs = 2.5 km/sec', model_name)

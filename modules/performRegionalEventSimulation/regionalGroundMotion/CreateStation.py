@@ -115,6 +115,48 @@ def _z_opensha_dispatch(z_config, tag_key):
     return None, False
 
 
+def _fetch_z_for_stations(fetch, stations, model_name, num_cores, label):
+    """Fetch Z1.0 or Z2.5 of all stations, in one process or in several.
+
+    Parameters
+    ----------
+    fetch : callable
+        `get_site_z1pt0_from_opensha` or `get_site_z2pt5_from_opensha`.
+    stations : pandas.DataFrame
+        Stations with 'Latitude' and 'Longitude' columns.
+    model_name : str or None
+        Basin-depth model that `fetch` receives as `model_name`.
+    num_cores : int
+        Number of processes, as joblib reads `n_jobs`. With 1, or with at
+        most one station, one lookup carries all stations. Otherwise the
+        stations are split into one contiguous share per process, and
+        each process fetches its share in one lookup.
+    label : str
+        Name of the depth in the progress bar.
+
+    Returns
+    -------
+    list of float
+        Depth in meters at each station, in station order.
+    """
+    lats = stations['Latitude'].tolist()
+    lons = stations['Longitude'].tolist()
+    n_shares = min(joblib.effective_n_jobs(num_cores), len(lats))
+    if n_shares <= 1:
+        return fetch(lats, lons, model_name=model_name)
+    bounds = np.linspace(0, len(lats), n_shares + 1, dtype=int)
+    with tqdm_joblib(tqdm(desc=f'Get {label} from openSHA', total=n_shares)):
+        shares = Parallel(n_jobs=n_shares)(
+            delayed(fetch)(
+                lats[bounds[i] : bounds[i + 1]],
+                lons[bounds[i] : bounds[i + 1]],
+                model_name=model_name,
+            )
+            for i in range(n_shares)
+        )
+    return [z for share in shares for z in share]
+
+
 class Station:
     """A class for stations in an earthquake scenario"""  # noqa: D400
 
@@ -489,53 +531,31 @@ def create_stations(  # noqa: C901, PLR0912, PLR0915
     # per-station loop below can just index into the results array.
     _z1_model, _z1_fetch = _z_opensha_dispatch(z1Config, 'z1_tag')
     if _z1_fetch:
-        num_cores = z1Config.get('num_cores', 1)
-        if num_cores == 1:
-            z1pt0_results = [
-                get_site_z1pt0_from_opensha(lat, lon, model_name=_z1_model)
-                for lat, lon in zip(
-                    selected_stn['Latitude'].tolist(),
-                    selected_stn['Longitude'].tolist(),
-                )
-            ]
-        else:
-            with tqdm_joblib(
-                tqdm(desc='Get z1pt0 from openSHA', total=selected_stn.shape[0])
-            ) as progress_bar:  # noqa: F841
-                z1pt0_results = Parallel(n_jobs=num_cores)(
-                    delayed(get_site_z1pt0_from_opensha)(
-                        lat, lon, model_name=_z1_model
-                    )
-                    for lat, lon in zip(
-                        selected_stn['Latitude'].tolist(),
-                        selected_stn['Longitude'].tolist(),
-                    )
-                )
+        print(  # noqa: T201
+            f'CreateStation: Fetch Z1.0 from OpenSHA '
+            f'({z1Config["Type"]}) for defined stations.'
+        )
+        z1pt0_results = _fetch_z_for_stations(
+            get_site_z1pt0_from_opensha,
+            selected_stn,
+            _z1_model,
+            z1Config.get('num_cores', 1),
+            'z1pt0',
+        )
 
     _z25_model, _z25_fetch = _z_opensha_dispatch(z25Config, 'z25_tag')
     if _z25_fetch:
-        num_cores = z25Config.get('num_cores', 1)
-        if num_cores == 1:
-            z2pt5_results = [
-                get_site_z2pt5_from_opensha(lat, lon, model_name=_z25_model)
-                for lat, lon in zip(
-                    selected_stn['Latitude'].tolist(),
-                    selected_stn['Longitude'].tolist(),
-                )
-            ]
-        else:
-            with tqdm_joblib(
-                tqdm(desc='Get z2pt5 from openSHA', total=selected_stn.shape[0])
-            ) as progress_bar:  # noqa: F841
-                z2pt5_results = Parallel(n_jobs=num_cores)(
-                    delayed(get_site_z2pt5_from_opensha)(
-                        lat, lon, model_name=_z25_model
-                    )
-                    for lat, lon in zip(
-                        selected_stn['Latitude'].tolist(),
-                        selected_stn['Longitude'].tolist(),
-                    )
-                )
+        print(  # noqa: T201
+            f'CreateStation: Fetch Z2.5 from OpenSHA '
+            f'({z25Config["Type"]}) for defined stations.'
+        )
+        z2pt5_results = _fetch_z_for_stations(
+            get_site_z2pt5_from_opensha,
+            selected_stn,
+            _z25_model,
+            z25Config.get('num_cores', 1),
+            'z2pt5',
+        )
 
     ground_failure_input_keys = set()
     for ind in tqdm(range(selected_stn.shape[0]), desc='Stations'):
