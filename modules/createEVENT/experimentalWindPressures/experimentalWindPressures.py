@@ -234,7 +234,7 @@ def main(aimName, evtName, getRV):  # noqa: C901, N803, D103, PLR0915
         # TODO: dealing with gpuArray, gather  # noqa: TD002
         nSampPoints = int(nfft / 2 + 1)  # noqa: N806
         s_target = np.zeros(
-            (len(selected_taps), len(selected_taps), nSampPoints), dtype='complex_'
+            (len(selected_taps), len(selected_taps), nSampPoints), dtype=np.complex128
         )
         startTime = time.time()  # noqa: N806, F841
         # TODO: works only if the selected taps are is continuous  # noqa: TD002
@@ -793,7 +793,7 @@ def cpsd_matlab(Components1, Components2, wind_size, nover, nfft, fp):  # noqa: 
         print('ERROR: time series is too short. Please put a longer duration')  # noqa: T201
         exit(-1)  # noqa: PLR1722
 
-    s_target = np.zeros((ncombs1, ncombs2, nSampPoints), dtype='complex_')
+    s_target = np.zeros((ncombs1, ncombs2, nSampPoints), dtype=np.complex128)
 
     for nc2 in range(ncombs2):
         for nc1 in range(ncombs1):
@@ -816,7 +816,7 @@ def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103
 
     SpeN = f_full.shape[0]  # exclude freq = 0 Hz  # noqa: N806
 
-    Vs = np.zeros((ncomp, ncomp, SpeN), dtype='complex_')  # noqa: N806
+    Vs = np.zeros((ncomp, ncomp, SpeN), dtype=np.complex128)  # noqa: N806
     Ds = np.zeros((ncomp, ncomp, SpeN))  # noqa: N806
 
     #
@@ -843,7 +843,7 @@ def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103
         Vs[:, :, ii] = V_all[:, ind]
 
     # Truncation
-    V = np.zeros((ncomp, l_mo, SpeN), dtype='complex_')  # noqa: N806
+    V = np.zeros((ncomp, l_mo, SpeN), dtype=np.complex128)  # noqa: N806
     D0 = np.zeros((l_mo, l_mo, SpeN))  # noqa: N806
     for tt in range(l_mo):
         V[:, tt, :] = Vs[:, ncomp - 1 - tt, :]
@@ -914,7 +914,7 @@ def simulation_gaussian(  # noqa: D103, PLR0913
         varth = (2 * np.pi) * np.random.random(size=(1, N_f))
 
         # Loop over floors
-        # g_jm = np.zeros((N_t, ncomp),dtype = 'complex_')
+        # g_jm = np.zeros((N_t, ncomp),dtype=np.complex128)
         F_jm = np.zeros((ncomp, N_t))  # noqa: N806
 
         coef = np.sqrt(2) * np.sqrt(f_inc) * np.exp(1j * varth)
@@ -934,7 +934,7 @@ def simulation_gaussian(  # noqa: D103, PLR0913
                 f, thetmo[j, :], kind='linear', fill_value='extrapolate'
             )
 
-            B_jm = np.zeros((N_t,), dtype='complex_')  # noqa: N806
+            B_jm = np.zeros((N_t,), dtype=np.complex128)  # noqa: N806
             B_jm[0:N_f] = coef * fV_interp[j, :] * fthet_interp[j, :]
 
             g_jm = np.fft.ifft(B_jm) * N_t

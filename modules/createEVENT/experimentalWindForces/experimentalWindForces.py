@@ -443,7 +443,7 @@ def perform_POD(s_target, f_target, ncomp, l_mo):  # noqa: N802, D103
 
     SpeN = f_full.shape[0]  # exclude freq = 0 Hz  # noqa: N806
 
-    Vs = np.zeros((ncomp, ncomp, SpeN), dtype='complex_')  # noqa: N806
+    Vs = np.zeros((ncomp, ncomp, SpeN), dtype=np.complex128)  # noqa: N806
     Ds = np.zeros((ncomp, ncomp, SpeN))  # noqa: N806
 
     for ii in range(
@@ -455,7 +455,7 @@ def perform_POD(s_target, f_target, ncomp, l_mo):  # noqa: N802, D103
         Vs[:, :, ii] = V_all[:, ind]
 
     # Truncation
-    V = np.zeros((ncomp, l_mo, SpeN), dtype='complex_')  # noqa: N806
+    V = np.zeros((ncomp, l_mo, SpeN), dtype=np.complex128)  # noqa: N806
     D0 = np.zeros((l_mo, l_mo, SpeN))  # noqa: N806
     for tt in range(l_mo):
         V[:, tt, :] = Vs[:, ncomp - 1 - tt, :]
@@ -544,7 +544,7 @@ def cpsd_matlab(Components1, Components2, wind_size, nover, nfft, fp):  # noqa: 
     ncombs1 = Components1.shape[1]
     ncombs2 = Components2.shape[1]
     nSampPoints = int(nfft / 2 + 1)  # noqa: N806
-    s_target = np.zeros((ncombs1, ncombs2, nSampPoints), dtype='complex_')
+    s_target = np.zeros((ncombs1, ncombs2, nSampPoints), dtype=np.complex128)
 
     print('Training cross power spectrum density..')  # noqa: T201
     for nc2 in range(ncombs2):
@@ -616,7 +616,7 @@ def simulation_gaussian(  # noqa: D103, PLR0913
         varth = (2 * np.pi) * np.random.random(size=(1, N_f))
 
         # Loop over floors
-        # g_jm = np.zeros((N_t, ncomp),dtype = 'complex_')
+        # g_jm = np.zeros((N_t, ncomp),dtype=np.complex128)
         F_jm = np.zeros((ncomp, N_t))  # noqa: N806
 
         coef = np.sqrt(2) * np.sqrt(f_inc) * np.exp(1j * varth)
@@ -636,7 +636,7 @@ def simulation_gaussian(  # noqa: D103, PLR0913
                 f, thetmo[j, :], kind='linear', fill_value='extrapolate'
             )
 
-            B_jm = np.zeros((N_t,), dtype='complex_')  # noqa: N806
+            B_jm = np.zeros((N_t,), dtype=np.complex128)  # noqa: N806
             B_jm[0:N_f] = coef * fV_interp[j, :] * fthet_interp[j, :]
 
             g_jm = np.fft.ifft(B_jm) * N_t
