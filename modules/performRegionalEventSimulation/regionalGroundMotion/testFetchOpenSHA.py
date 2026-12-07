@@ -24,10 +24,11 @@ if 'stampede2' not in socket.gethostname():
             jvmpath=GlobalVariable.find_compatible_jvm_path(),
         )
 
+from java.io import IOException
 from java.util import ArrayList
 from org.opensha.commons.data import Site
 from org.opensha.commons.data.siteData import OrderedSiteDataProviderList
-from org.opensha.commons.geo import Location
+from org.opensha.commons.geo import Location, LocationList
 from org.opensha.commons.param.event import ParameterChangeWarningListener
 from org.opensha.sha.earthquake import EqkRupture
 from org.opensha.sha.earthquake.param import (
@@ -75,6 +76,7 @@ try:
 except ModuleNotFoundError:
     MeanUCERF3 = jpype.JClass('scratch.UCERF3.erf.mean.MeanUCERF3')
 
+import FetchOpenSHA
 from FetchOpenSHA import (
     CreateIMRInstance,
     get_IM,
@@ -595,6 +597,147 @@ def run_tests():
         report('6.5 Z2.5 fetch (LA)', True)
     except Exception as e:
         report('6.5 Z2.5 fetch (LA)', 'skip', str(e))
+
+    try:
+        print('       Fetching Z1.0 and Z2.5 for three sites in one call...')
+        # Los Angeles, San Francisco, and a site outside every basin model
+        lats = [34.0522, 37.7749, 40.0]
+        lons = [-118.2437, -122.4194, -100.0]
+        z1_sites = get_site_z1pt0_from_opensha(lats, lons)
+        z25_sites = get_site_z2pt5_from_opensha(lats, lons)
+        print(f'       Z1.0: {z1_sites} m')
+        print(f'       Z2.5: {z25_sites} m')
+        assert z1_sites[0] == get_site_z1pt0_from_opensha(lats[0], lons[0])
+        assert z25_sites[0] == get_site_z2pt5_from_opensha(lats[0], lons[0])
+        assert z1_sites[1] > 0
+        assert z25_sites[1] > 0
+        assert np.isnan(z1_sites[2])
+        assert np.isnan(z25_sites[2])
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', True)
+    except AssertionError as e:
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', False, str(e))
+    except Exception as e:
+        report('6.6 Z1.0 and Z2.5 fetch (three sites)', 'skip', str(e))
+
+    try:
+        print('       Fetching Vs30 at a site outside the selected map...')
+        # Los Angeles, and a site in Nebraska that the California map
+        # does not cover
+        vs30_sites = get_site_vs30_from_opensha(
+            [34.0522, 40.0],
+            [-118.2437, -100.0],
+            vs30model='CGS/Wills VS30 Map (2015)',
+        )
+        vs30_global = get_site_vs30_from_opensha(
+            [40.0],
+            [-100.0],
+            vs30model='Global Vs30 from Topographic Slope (Wald & Allen 2008)',
+        )
+        print(f'       Vs30: {vs30_sites} m/s')
+        assert vs30_sites[0] > 0
+        assert vs30_sites[1] == vs30_global[0]
+        report('6.7 Vs30 fetch (fallback outside the map)', True)
+    except AssertionError as e:
+        report('6.7 Vs30 fetch (fallback outside the map)', False, str(e))
+    except Exception as e:
+        report('6.7 Vs30 fetch (fallback outside the map)', 'skip', str(e))
+
+    try:
+        print('       Failing requests of a stand-in provider...')
+
+        class FailingProvider:
+            """Stand-in provider whose first `failures` requests raise `error`."""
+
+            def __init__(self, failures, error):
+                self.failures = failures
+                self.error = error
+                self.requests = 0
+
+            def getName(self):  # noqa: N802
+                return 'stand-in'
+
+            def getDataType(self):  # noqa: N802
+                return 'Depth to Vs = 1.0 km/sec'
+
+            def getValues(self, locs):  # noqa: N802
+                self.requests += 1
+                if self.requests <= self.failures:
+                    raise self.error
+                return [0.5] * int(locs.size())
+
+        locs = LocationList()
+        locs.add(Location(34.0, -118.0))
+        locs.add(Location(35.0, -119.0))
+        timeout = IOException('Connection timed out: connect')
+        real_wait = FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC
+        FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC = 0
+        try:
+            # Two failures: the third request succeeds.
+            provider = FailingProvider(2, timeout)
+            values = FetchOpenSHA._get_values_from_opensha(provider, locs)
+            assert values == [0.5, 0.5]
+            assert provider.requests == 3
+
+            # A failure on every attempt: RuntimeError after the third.
+            provider = FailingProvider(4, timeout)
+            message = ''
+            cause = None
+            try:
+                FetchOpenSHA._get_values_from_opensha(provider, locs)
+            except RuntimeError as e:
+                message = str(e)
+                cause = e.__cause__
+            assert 'stand-in' in message
+            assert 'timed out' in message
+            assert cause is timeout
+            assert provider.requests == 3
+
+            # An error other than IOException is not retried.
+            provider = FailingProvider(1, ValueError('not a network error'))
+            message = ''
+            try:
+                FetchOpenSHA._get_values_from_opensha(provider, locs)
+            except ValueError as e:
+                message = str(e)
+            assert message == 'not a network error'
+            assert provider.requests == 1
+        finally:
+            FetchOpenSHA._OPENSHA_RETRY_WAIT_SEC = real_wait
+        report('6.8 Site-data request retry', True)
+    except Exception as e:
+        report('6.8 Site-data request retry', False, str(e))
+
+    try:
+        print('       Fetching Z from models outside the default list...')
+        z1_cs18 = get_site_z1pt0_from_opensha(
+            34.0522,
+            -118.2437,
+            model_name='SCEC CyberShake Study 18.8 Stitched Basin Depth',
+        )
+        z25_cs24 = get_site_z2pt5_from_opensha(
+            37.7749,
+            -122.4194,
+            model_name='SCEC CyberShake Study 24.8 Stitched Basin Depth',
+        )
+        z25_m01 = get_site_z2pt5_from_opensha(
+            34.0522,
+            -118.2437,
+            model_name=(
+                'SCEC Community Velocity Model Version 4, Iteration 26, '
+                'M01 w/ Taper, Basin Depth'
+            ),
+        )
+        print(f'       Z1.0 (CyberShake 18.8, LA): {z1_cs18:.1f} m')
+        print(f'       Z2.5 (CyberShake 24.8, SF): {z25_cs24:.1f} m')
+        print(f'       Z2.5 (CVM4i26 M01 with taper, LA): {z25_m01:.1f} m')
+        assert z1_cs18 > 0
+        assert z25_cs24 > 0
+        assert z25_m01 > 0
+        report('6.9 Z fetch (models outside the default list)', True)
+    except AssertionError as e:
+        report('6.9 Z fetch (models outside the default list)', False, str(e))
+    except Exception as e:
+        report('6.9 Z fetch (models outside the default list)', 'skip', str(e))
 
     # ==========================================================
     print('\n' + '=' * 70)
