@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sstream>
 #include <stdlib.h>
+#include <stdio.h>
 
 static 
 size_t write_data(void *ptr, size_t size, size_t nmemb, void *stream)
@@ -31,12 +32,14 @@ callLowRise_TPU(const char *shape,
   struct curl_slist *slist1;
 
   slist1 = NULL;
-  char url[128];
+  char url[256];
   
   if ((strcmp(shape,"Flat") == 0) || (strcmp(shape,"Gable") == 0)) {
 
-    // "http://www.wind.arch.t-kougei.ac.jp/info_center/windpressure/lowrise/Cp_ts_g12020500.mat"
-    strcpy(url,"http://www.wind.arch.t-kougei.ac.jp/info_center/windpressure/lowrise/Cp_ts_g");    
+    // TPU database moved; files now at e.g.
+    // "https://minio.wind.arch.t-kougei.ac.jp/web/media/case/g080200/time_series_of_point_wind_pressure_15.mat"
+    // case id: g + depthBreadth code + heightBreadth code + pitch code
+    strcpy(url,"https://minio.wind.arch.t-kougei.ac.jp/web/media/case/g");
 
     // depthBreadth
     if (strcmp(depthBreadth,"2:2") == 0)
@@ -80,7 +83,7 @@ callLowRise_TPU(const char *shape,
     else if (strcmp(pitch,"26.7") == 0)
       strcat(url,"27");
     else if (strcmp(pitch,"30.0") == 0)
-      strcat(url,"30.0");
+      strcat(url,"30");
     else if (strcmp(pitch,"45.0") == 0)
       strcat(url,"45");
     else {
@@ -88,24 +91,18 @@ callLowRise_TPU(const char *shape,
       return -3;
     }
 
-    // incidence angle
-    if (incidenceAngle == 0) 
-      strcat(url,"00");
-    else if (incidenceAngle == 15) 
-      strcat(url,"15");
-    else if (incidenceAngle == 45) 
-      strcat(url,"45");
-    else if (incidenceAngle == 60) 
-      strcat(url,"60");
-    else if (incidenceAngle == 75) 
-      strcat(url,"75");
-    else if (incidenceAngle == 90) 
-      strcat(url,"90");
-    else {
+    // incidence angle (wind direction)
+    if (incidenceAngle == 0 || incidenceAngle == 15 || incidenceAngle == 30 ||
+        incidenceAngle == 45 || incidenceAngle == 60 || incidenceAngle == 75 ||
+        incidenceAngle == 90) {
+      char angleString[16];
+      snprintf(angleString, sizeof(angleString), "%d", incidenceAngle);
+      strcat(url,"/time_series_of_point_wind_pressure_");
+      strcat(url,angleString);
+    } else {
       std::cerr << "Unknown incidence angle : " << incidenceAngle << "\n";
       return -3;
     }
-
 
     strcat(url,".mat");
   } else {
@@ -116,6 +113,8 @@ callLowRise_TPU(const char *shape,
   hnd = curl_easy_init();
   curl_easy_setopt(hnd, CURLOPT_URL, url);
   curl_easy_setopt(hnd, CURLOPT_NOPROGRESS, 1L);
+  curl_easy_setopt(hnd, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(hnd, CURLOPT_FAILONERROR, 1L);  // 404 etc -> error, not an html/xml page saved as .mat
 
   /*
   curl_easy_setopt(hnd, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)326);
@@ -146,7 +145,9 @@ callLowRise_TPU(const char *shape,
 
   if (ret != CURLE_OK) {
     const char *str = curl_easy_strerror(ret);
-    std::cerr <<  "tpuCall FAILED" << str << "\n";
+    std::cerr <<  "tpuCall FAILED: " << str << " URL: " << url << "\n";
+    fclose(pagefile);
+    curl_easy_cleanup(hnd);
     return -1;
   }
 

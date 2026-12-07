@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sstream>
 #include <stdlib.h>
+#include <stdio.h>
 
 static 
 size_t write_data(void *ptr, size_t size, size_t nmemb, void *stream)
@@ -36,8 +37,11 @@ callHighRise_TPU(const char *alpha,
   //
   // create url
   //
-  char url[128];
-  strcpy(url,"http://www.wind.arch.t-kougei.ac.jp/info_center/windpressure/highrise/Test_Data/T");    
+  // TPU database moved; files now at e.g.
+  // "https://minio.wind.arch.t-kougei.ac.jp/web/media/case/T111_4/time_series_of_point_wind_pressure_10.mat"
+  // case id: T + breadthDepth code + depthHeight code + _ + alpha code
+  char url[256];
+  strcpy(url,"https://minio.wind.arch.t-kougei.ac.jp/web/media/case/T");
 
   if (strcmp(breadthDepth,"1:1") == 0)
     strcat(url,"11");
@@ -56,58 +60,29 @@ callHighRise_TPU(const char *alpha,
     strcat(url, "4");
   else if (strcmp(depthHeight, "1:5") == 0)
     strcat(url, "5");
+  else {
+    std::cerr << "Unknown depth/height : " << depthHeight << "\n";
+    return -2;
+  }
   
   if (strcmp(alpha,  "1/4") == 0)
-    strcat(url, "_4_0");
+    strcat(url, "_4");
   else
-    strcat(url, "_6_0");
+    strcat(url, "_6");
   
-  // incidence angle
-  if (incidenceAngle == 0) 
-    strcat(url,"00");
-  else if (incidenceAngle == 5) 
-    strcat(url,"05");
-  else if (incidenceAngle == 10) 
-    strcat(url,"10");
-  else if (incidenceAngle == 15) 
-    strcat(url,"15");
-  else if (incidenceAngle == 20) 
-    strcat(url,"20");
-  else if (incidenceAngle == 25) 
-    strcat(url,"25");    
-  else if (incidenceAngle == 30) 
-    strcat(url,"30");
-  else if (incidenceAngle == 35) 
-    strcat(url,"35");
-  else if (incidenceAngle == 40) 
-    strcat(url,"40");
-  else if (incidenceAngle == 45) 
-    strcat(url,"45");
-  else if (incidenceAngle == 50) 
-    strcat(url,"50");
-  else if (incidenceAngle == 55) 
-    strcat(url,"55");
-  else if (incidenceAngle == 60) 
-    strcat(url,"60");
-  else if (incidenceAngle == 65) 
-    strcat(url,"65");
-  else if (incidenceAngle == 70) 
-    strcat(url,"70");
-  else if (incidenceAngle == 75) 
-    strcat(url,"75");
-  else if (incidenceAngle == 80) 
-    strcat(url,"80");
-  else if (incidenceAngle == 85) 
-    strcat(url,"85");
-  else if (incidenceAngle == 90) 
-    strcat(url,"90");    
-  
-  else {
+  // incidence angle (wind direction), 0 to 90 in 5 degree steps
+  // NOTE: square plan cases (breadth:depth 1:1) only have 0 to 50 on the server
+  if (incidenceAngle >= 0 && incidenceAngle <= 90 && incidenceAngle % 5 == 0) {
+    char angleString[16];
+    snprintf(angleString, sizeof(angleString), "%d", incidenceAngle);
+    strcat(url,"/time_series_of_point_wind_pressure_");
+    strcat(url,angleString);
+  } else {
     std::cerr << "Unknown incidence angle : " << incidenceAngle << "\n";
     return -3;
   }
-  
-  strcat(url,"_1.mat");
+
+  strcat(url,".mat");
 
 
   std::cerr << url << "\n";
@@ -119,6 +94,8 @@ callHighRise_TPU(const char *alpha,
   hnd = curl_easy_init();
   curl_easy_setopt(hnd, CURLOPT_URL, url);
   curl_easy_setopt(hnd, CURLOPT_NOPROGRESS, 1L);
+  curl_easy_setopt(hnd, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(hnd, CURLOPT_FAILONERROR, 1L);  // 404 etc -> error, not an html/xml page saved as .mat
     
   /*
   curl_easy_setopt(hnd, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)326);
@@ -152,7 +129,9 @@ callHighRise_TPU(const char *alpha,
 
   if (ret != CURLE_OK) {
     const char *str = curl_easy_strerror(ret);
-    std::cerr <<  "tpuCall FAILED" << str << "\n";
+    std::cerr <<  "tpuCall FAILED: " << str << " URL: " << url << "\n";
+    fclose(pagefile);
+    curl_easy_cleanup(hnd);
     return -1;
   }
 
