@@ -42,7 +42,7 @@ import os
 import numpy as np
 import pandas as pd
 import scipy
-from scipy.interpolate import interp1d, interp2d
+from scipy.interpolate import RegularGridInterpolator, interp1d
 
 
 def baker_jayaram_correlation_2008(im1, im2, flag_orth=False):  # noqa: FBT002, C901
@@ -297,14 +297,21 @@ def compute_rho_loth_baker_correlation_2013(T1, T2, h, B1, B2, B3):  # noqa: N80
     Note:
         The valid range for T1 and T2 is 0.01s ~ 10.0s
     """  # noqa: D205, D400, D401
-    # Interpolation functions
-    f1 = interp2d(B1['Period (s)'], B1['Period (s)'], B1.iloc[:, 1:])
-    f2 = interp2d(B2['Period (s)'], B2['Period (s)'], B2.iloc[:, 1:])
-    f3 = interp2d(B3['Period (s)'], B3['Period (s)'], B3.iloc[:, 1:])
-    # Three coefficients (T1, T2 < 0.01 would be given the boundary value)
-    b1 = f1(T1, T2)
-    b2 = f2(T1, T2)
-    b3 = f3(T1, T2)
+    # Bilinear interpolation in the period x period tables
+    def interp_coef(B, T1, T2):  # noqa: N803
+        periods = B['Period (s)'].to_numpy(dtype=float)
+        f = RegularGridInterpolator(
+            (periods, periods), B.iloc[:, 1:].to_numpy(dtype=float)
+        )
+        # T1, T2 outside the table are given the boundary value
+        T1 = np.clip(T1, periods[0], periods[-1])  # noqa: N806
+        T2 = np.clip(T2, periods[0], periods[-1])  # noqa: N806
+        return f([[T2, T1]])  # table rows are T2, columns are T1
+
+    # Three coefficients
+    b1 = interp_coef(B1, T1, T2)
+    b2 = interp_coef(B2, T1, T2)
+    b3 = interp_coef(B3, T1, T2)
     # Covariance functions
     Ch = b1 * np.exp(-3.0 * h / 20.0) + b2 * np.exp(-3.0 * h / 70.0) + b3 * (h == 0)  # noqa: N806
     # Correlation coefficient
@@ -359,7 +366,9 @@ def loth_baker_correlation_2013(stations, im_name_list, stn_dist, num_simu):
     # mu = np.zeros(num_stations * num_periods)
     # residuals_raw = np.random.multivariate_normal(mu, covMatrix, num_simu)
     # Replace np multivariate_normal with cholesky and standard normal
-    standard_normal = np.random.standard_normal((num_simu, num_stations))
+    standard_normal = np.random.standard_normal(
+        (num_simu, num_stations * num_periods)
+    )
     chole_lower = scipy.linalg.cholesky(cov_matrix, lower=True)
     corr_samples = chole_lower @ standard_normal.T
     residuals_raw = corr_samples.T

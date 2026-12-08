@@ -476,7 +476,10 @@ class GM_Simulator:  # noqa: D101
                 ).T
         elif cm == 'Loth & Baker (2013)':
             residuals = CorrelationModel.loth_baker_correlation_2013(
-                self.sites, im_name_list, num_simu, self.stn_dist
+                self.sites,
+                im_name_list,
+                stn_dist=self.stn_dist,
+                num_simu=num_simu,
             )
         elif cm == 'Markhvida et al. (2017)':
             num_pc = 19

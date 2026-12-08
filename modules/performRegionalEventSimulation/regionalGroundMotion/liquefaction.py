@@ -10,7 +10,7 @@ import pandas  # noqa: ICN001
 import rasterio as rio
 import shapely
 from pyproj import CRS, Transformer
-from scipy.interpolate import interp2d
+from scipy.interpolate import RegularGridInterpolator
 from scipy.spatial import ConvexHull
 
 
@@ -67,18 +67,16 @@ def sampleRaster(  # noqa: N802
                 raster_file.height,
                 endpoint=False,
             )
-            # create interp2d function
-            interp_function = interp2d(
-                x_tick,
-                y_tick,
+            # create interpolator on the raster grid (rows flipped so y ascends)
+            interp_function = RegularGridInterpolator(
+                (y_tick, x_tick),
                 np.flipud(raster_file.read(1)),
-                kind=interp_scheme,
+                method=interp_scheme,
+                bounds_error=False,
                 fill_value=invalid_value,
             )
             # get samples
-            sample = np.transpose(
-                [interp_function(x[i], y[i]) for i in range(n_sample)]
-            )[0]
+            sample = interp_function(np.column_stack((y, x)))
     # convert to target datatype
     if dtype is not None:
         sample = sample.astype(dtype)
