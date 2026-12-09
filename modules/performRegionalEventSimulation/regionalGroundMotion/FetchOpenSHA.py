@@ -65,7 +65,7 @@ if 'stampede2' not in socket.gethostname():
         )
 
 from java.io import IOException
-from java.lang import Class, Double
+from java.lang import Class, Double, IndexOutOfBoundsException
 from java.util import ArrayList, Arrays
 from org.opensha.commons.data import Site, TimeSpan
 from org.opensha.commons.data.siteData import OrderedSiteDataProviderList, SiteData
@@ -1158,9 +1158,20 @@ def get_site_vs30_from_opensha(lat, lon, vs30model='CGS/Wills VS30 Map (2015)'):
             fallback_locs = LocationList()
             for i in non_list:
                 fallback_locs.add(locs.get(i))
-            fallback_values = _get_values_from_opensha(
-                providers[fallback_name], fallback_locs
-            )
+            fallback_provider = providers[fallback_name]
+            try:
+                fallback_values = _get_values_from_opensha(
+                    fallback_provider, fallback_locs
+                )
+            except IndexOutOfBoundsException:
+                # OpenSHA's WaldAllenGlobalVs30.getValues does not check for
+                # an invalid slope (sites with no slope data, e.g. Antarctica)
+                # and throws, getValue does and returns NaN, so ask for one
+                # site at a time.
+                fallback_values = [
+                    fallback_provider.getValue(fallback_locs.get(i))
+                    for i in range(fallback_locs.size())
+                ]
             for i, value in enumerate(fallback_values):
                 vs30[non_list[i]] = float(value)
 

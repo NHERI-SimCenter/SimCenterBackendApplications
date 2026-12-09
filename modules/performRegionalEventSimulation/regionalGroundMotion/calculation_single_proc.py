@@ -88,6 +88,9 @@ def run_scenario_i(sce_idx, hazard_info_orig, all_rups, procID = 0):
 
     if scenario_info['Type'] == 'Earthquake':
         data_source = event_info.get('Database', 0)
+        # no ground motion selection: '' (R2D) or 'None'
+        if isinstance(data_source, str) and data_source.strip().lower() in ('', 'none'):
+            data_source = None
         if data_source:
             print('HazardSimulation: selecting ground motion records.')  # noqa: T201
             sf_max = event_info['ScalingFactor']['Maximum']

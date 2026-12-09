@@ -409,6 +409,9 @@ def hazard_job(hazard_info):  # noqa: C901, D103, PLR0915
     if scenario_info['Type'] == 'Earthquake':
         # Selecting records
         data_source = event_info.get('Database', 0)
+        # no ground motion selection: '' (R2D) or 'None'
+        if isinstance(data_source, str) and data_source.strip().lower() in ('', 'none'):
+            data_source = None
         if data_source:
             print('HazardSimulation: selecting ground motion records.')  # noqa: T201
             sf_max = event_info['ScalingFactor']['Maximum']
