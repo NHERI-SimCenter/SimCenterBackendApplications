@@ -60,9 +60,13 @@ find_package(kissfft       REQUIRED)
 find_package(Boost         REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
-if(DAKOTA_VERSION)                                                                                                                             
-    add_compile_definitions(DAKOTA_VERSION=${DAKOTA_VERSION})                                                                                
+# Dakota version the backend writes input for (e.g. 624 for 6.24). Default matches the
+# Dakota shipped with the tools; override with -DDAKOTA_VERSION=<ver> for older Dakota.
+if(NOT DAKOTA_VERSION)
+    set(DAKOTA_VERSION 624)
 endif()
+message(STATUS "DAKOTA_VERSION: ${DAKOTA_VERSION}")
+add_compile_definitions(DAKOTA_VERSION=${DAKOTA_VERSION})
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/modules)
 add_subdirectory(modules)
