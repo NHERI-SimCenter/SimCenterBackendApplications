@@ -17,3 +17,22 @@ python compareDakotaTab.py <reference/dakotaTab.out> <run/dakotaTab.out> [--rtol
   column's mean and std within `--stat-rtol` and passes with a warning.
   Use `--strict` to require a sample-by-sample match.
 - Exit code: 0 pass, 1 fail, 2 file could not be read. Standard library only.
+
+## compareUQResults.py
+
+```
+python compareUQResults.py <reference/runSave.json> <run.json> [--rtol 1e-5] [--atol 1e-8] [--stat-rtol 0.01] [--strict]
+```
+
+Compares the `uqResults` object the tool's results tab saves after a run (or a file
+holding just that object). Independent of UQ engine and method, so it covers every
+results widget (sampling, reliability, sensitivity, calibration, Bayesian, surrogate, ...).
+
+- `resultType` must match; a run whose results were not processed (`NONE` / missing) fails.
+- `summary` entries matched by `name`; `spreadsheet` compared column by column
+  (headings, rows, `Run #` ignored); all other keys compared by walking both trees
+  (same keys, list lengths, strings, bools; numbers within tolerance).
+- Skipped: `general` (copy of dakota.out text), `ElapsedTime`.
+- Numbers beyond `--rtol` fall back to `--stat-rtol` (summary values, spreadsheet column
+  mean/std) and pass with a warning; `--strict` disables this.
+- Exit code: 0 pass, 1 fail, 2 file could not be read. Standard library only.
