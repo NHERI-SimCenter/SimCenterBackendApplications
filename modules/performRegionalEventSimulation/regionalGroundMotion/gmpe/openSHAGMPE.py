@@ -568,7 +568,7 @@ class abrahamson_silva_kamai_2014:  # noqa: D101
         # total std dev
         stdDev = np.sqrt(phiSq + tau * tau)  # noqa: N806
 
-        return mean, stdDev, np.sqrt(phiSq), tau
+        return mean, stdDev, tau, np.sqrt(phiSq)
 
     def getFaultFromRake(self, rake):  # noqa: N802, D102
         if rake >= 135 or rake <= -135 or (rake >= -45 and rake <= 45):  # noqa: PLR2004
