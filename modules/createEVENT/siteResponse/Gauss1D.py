@@ -31,10 +31,13 @@ class gauss1D:  # noqa: D101
         self.kxu = self.Nx * self.dkx
         self.kyu = self.Ny * self.dky
 
-    def calculate(self):  # noqa: D102
+    def calculate(self, rng=None):  # noqa: D102
+        # rng: numpy Generator for a repeatable field; None uses the global numpy state
+        if rng is None:
+            rng = np.random.default_rng()
         # matrix of random phase angles
-        phi = 2 * pi * np.random.rand(self.Mx, self.My)
-        psi = 2 * pi * np.random.rand(self.Mx, self.My)
+        phi = 2 * pi * rng.random((self.Mx, self.My))
+        psi = 2 * pi * rng.random((self.Mx, self.My))
         self.f = np.zeros([self.Mx, self.My])
         f1 = f3 = np.zeros(self.Mx, dtype=complex)
         f2 = f4 = np.zeros(self.My, dtype=complex)

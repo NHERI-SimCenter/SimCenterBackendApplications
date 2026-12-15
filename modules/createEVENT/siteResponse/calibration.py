@@ -1,4 +1,5 @@
 import json  # noqa: INP001, D100
+import os
 import sys
 
 import numpy as np
@@ -78,7 +79,7 @@ def materialElastic(baseInputs, matTag, fn):  # noqa: N802, N803, D103
     )
 
 
-def calibration(variables, inputParameters, fn):  # noqa: C901, N803, D103
+def calibration(variables, inputParameters, fn, rng=None):  # noqa: C901, N803, D103
     # This function contains two parts: call gauss1D to generate 1D random field; generate material based on random field
     # Currently only relative density is supported
     # Calibration of PM4Sand is based on a parametric study that produces hpo = f(Dr, Go, CRR)
@@ -153,7 +154,7 @@ def calibration(variables, inputParameters, fn):  # noqa: C901, N803, D103
     # Number of wave number increments in y-direction
     Ny = thickness / waveLength  # noqa: N806
     rd = gauss1D(thickness, Ny)
-    rd.calculate()
+    rd.calculate(rng)
     F = np.squeeze(rd.f.reshape((-1, 1)))  # noqa: N806
     Y = np.linspace(0, rd.Ly, rd.My)  # noqa: N806
     f = interp1d(Y, F, kind='cubic')
@@ -321,6 +322,23 @@ def calibration(variables, inputParameters, fn):  # noqa: C901, N803, D103
                 materialElastic(baseInputs, matTag, fn)
 
 
+def sampleNumber():  # noqa: D103
+    # the event runs in the sample's work dir, workdir.<n>; 0 if not in one
+    name = os.path.basename(os.getcwd())  # noqa: PTH109, PTH119
+    if name.startswith('workdir.') and name.split('.')[-1].isdigit():
+        return int(name.split('.')[-1])
+    return 0
+
+
+def randomFieldGenerator(data):  # noqa: N802, D103
+    # basicSettings.seed (optional) makes the random field repeatable; combined with the
+    # sample number so each sample still gets its own field. No seed: new field every run
+    seed = data.get('basicSettings', {}).get('seed')
+    if seed is None or seed == '':
+        return np.random.default_rng()
+    return np.random.default_rng([int(seed), sampleNumber()])
+
+
 def createMaterial(data):  # noqa: N802, D103
     eleStart = 0  # noqa: N806
     eleEnd = 0  # noqa: N806
@@ -330,6 +348,7 @@ def createMaterial(data):  # noqa: N802, D103
     totalHeight = 0  # noqa: N806
     randomMaterialList = ['PM4Sand_Random', 'PDMY03_Random', 'Elastic_Random']  # noqa: N806
     fn = open('material.tcl', 'w')  # noqa: SIM115, PTH123
+    rng = randomFieldGenerator(data)
 
     for layer in reversed(data['soilProfile']['soilLayers']):
         if layer['eSize'] != 0:
@@ -355,7 +374,7 @@ def createMaterial(data):  # noqa: N802, D103
                 elevationEnd=elevationEnd,  # location of last Gauss Point respect to layer base
             )
             inputParameters = data['materials'][layer['material'] - 1]  # noqa: N806
-            calibration(variables, inputParameters, fn)
+            calibration(variables, inputParameters, fn, rng)
 
     fn.close()
 
