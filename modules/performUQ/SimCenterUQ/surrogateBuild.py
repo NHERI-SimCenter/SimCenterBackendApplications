@@ -3585,7 +3585,10 @@ class model_info:  # noqa: D101
         print(dim)  # noqa: T201
         X_samples = np.zeros((n, dim))  # noqa: N806
 
-        sampler = qmc.LatinHypercube(d=dim)
+        # seeded as in sampling(): scipy qmc samplers ignore np.random.seed, so without
+        # seed= the points (and so predError) differed every run
+        sampler = qmc.LatinHypercube(d=dim, seed=self.global_seed)
+        self.global_seed += 1
         U = sampler.random(n=n)  # noqa: N806
 
         for nx in range(dim):

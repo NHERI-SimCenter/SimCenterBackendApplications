@@ -40,7 +40,8 @@ import math
 import sys
 
 # keys not compared: free text (copy of dakota.out) and values that change run to run
-SKIP_KEYS = {'general', 'ElapsedTime'}
+# (ElapsedTime, valTime: run times; valTime is the GP surrogate training time)
+SKIP_KEYS = {'general', 'ElapsedTime', 'valTime'}
 
 # spreadsheet columns not compared
 SKIP_COLUMNS = {'Run #', ''}
