@@ -284,6 +284,15 @@ def main(  # noqa: C901, D103
         asset_command_list = application.get_command_list(appDir)
         indexInputFile = asset_command_list.index('--filenameAIM') + 1  # noqa: N806
         asset_command_list[indexInputFile] = tmpFile
+
+        # simulation apps write SIM.json from the input file only at the initial setup (getRV),
+        # which ran the last model, and then read SIM.json when run .. so without this every
+        # sample used the last model's simulation data. Redo the getRV for the model chosen
+        if appKey == 'Simulation':
+            command = create_command([*asset_command_list, '--getRV'])
+            run_command(command)
+            print('RUNNING --getRV for model chosen:', command)  # noqa: T201
+
         command = create_command(asset_command_list)
         run_command(command)
         print('RUNNING:', command)  # noqa: T201
