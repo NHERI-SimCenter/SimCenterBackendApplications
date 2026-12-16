@@ -86,14 +86,54 @@ import statistics
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from pelicun.tools.DL_calculation import main as dl_main
 
-def run_dl_calculation(dl_args):
+
+def set_seed_from_uq(dl_args, *keys):
+    """
+    Seed pelicun with the UQ sampling seed (UQ/samplingMethodData/seed), iff there is one:
+    pelicun reads its seed from DL/Options/Seed in the --filenameDL file, so it is written
+    there (an existing DL/Options/Seed is left alone). keys (e.g. sample or world number)
+    give each pelicun run its own random stream derived from the one UQ seed.
+    """
+    if '--filenameDL' not in dl_args:
+        return
+    path = Path(dl_args[dl_args.index('--filenameDL') + 1])
+    with path.open(encoding='utf-8') as f:
+        config = json.load(f)
+
+    seed = config.get('UQ', {}).get('samplingMethodData', {}).get('seed')
+    dl = config.get('DL')
+    if seed in (None, '') or not isinstance(dl, dict):
+        return
+    options = dl.setdefault('Options', {})
+    if options.get('Seed') is not None:
+        return
+
+    seed = int(seed)
+    if keys:
+        seed = int(np.random.SeedSequence([seed, 0, *keys]).generate_state(1)[0])
+    options['Seed'] = seed
+    with path.open('w', encoding='utf-8') as f:
+        json.dump(config, f, indent=2)
+
+
+def sample_number():
+    """Sample number from the work dir name, workdir.<n>; 0 if not in one."""
+    name = Path.cwd().name
+    if name.startswith('workdir.') and name.split('.')[-1].isdigit():
+        return int(name.split('.')[-1])
+    return 0
+
+
+def run_dl_calculation(dl_args, *seed_keys):
     """
     Run pelicun's DL_calculation.main() with a temporary argv override,
     since it reads its arguments from sys.argv rather than accepting a list.
     """
+    set_seed_from_uq(dl_args, *seed_keys)
     old_argv = sys.argv
     sys.argv = [old_argv[0], *dl_args]
     try:
@@ -607,7 +647,7 @@ def main():
                               '--dirnameOutput', str(output_dir)]
                 
                 create_world(sc_input, valid_world_input_filename, possible_world)
-                run_dl_calculation(world_args)
+                run_dl_calculation(world_args, possible_world)
 
             # combine all the world results (unless pelicun skipped the asset)
             if not all(dl_outputs_exist(output_root / f'world_{w}')
@@ -648,7 +688,7 @@ def main():
     shutil.copy(known.edpResultsOut, sim_backup)
 
     # Run dl_main() & create a results.out for the UQ engine
-    run_dl_calculation(dl_args)
+    run_dl_calculation(dl_args, sample_number())
     if not dl_outputs_exist():
         print('pelicun skipped this asset; no DL results to combine')
         return

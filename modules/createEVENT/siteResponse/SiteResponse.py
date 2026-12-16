@@ -2,7 +2,7 @@ import json  # noqa: INP001, D100
 import subprocess
 import sys
 
-from calibration import createMaterial
+from calibration import createMaterial, uqSeed
 from postProcess import postProcess
 
 
@@ -27,7 +27,7 @@ def main(args):  # noqa: D103
     if RFflag:
         # create material file based on 1D Gaussian field
         soilData = data['Events'][0]  # noqa: N806
-        createMaterial(soilData)
+        createMaterial(soilData, uqSeed(data))
 
     # Run OpenSees
     subprocess.Popen('OpenSees model.tcl', shell=True).wait()  # noqa: S602, S607

@@ -330,9 +330,18 @@ def main(
     print(f'ATC-138 | Input directory:  {input_dir}')
     print(f'ATC-138 | Output directory: {output_dir}')
 
+    # UQ sampling seed (UQ/samplingMethodData/seed in AIM), iff there is one, for
+    # repeatable results (ATC-138 seeds numpy's legacy generator, a different stream
+    # from pelicun's)
+    seed = aim_data.get('UQ', {}).get('samplingMethodData', {}).get('seed')
+    seed = None if seed in (None, '') else int(seed)
+    if seed is not None:
+        print(f'ATC-138 | Seed: {seed}')
+
     run_analysis(
         input_dir=str(input_dir),
         output_dir=str(output_dir),
+        seed=seed,
     )
 
     # --- Post-process results into summary.json ------------------------------

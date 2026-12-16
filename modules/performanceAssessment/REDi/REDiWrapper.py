@@ -290,6 +290,17 @@ def main(args):  # noqa: C901, D103, PLR0915
     final_results_dict = dict()  # noqa: C408
     log_output: List[str] = []  # noqa: FA100
 
+    # UQ sampling seed (UQ/samplingMethodData/seed in AIM), iff there is one, for repeatable
+    # results; REDi gets its own stream derived from it (pelicun, which uses the same kind
+    # of numpy generator, gets the seed itself). Given on the first go_redi call only, as
+    # go_redi re-seeds its generator whenever it gets one
+    redi_seed = AIM.get('UQ', {}).get('samplingMethodData', {}).get('seed')
+    if redi_seed not in (None, ''):
+        redi_seed = int(np.random.SeedSequence([int(redi_seed), 1]).generate_state(1)[0])
+        print(f'REDi seed: {redi_seed}')  # noqa: T201
+    else:
+        redi_seed = None
+
     for sample in range(num_samples):
         if buildingirreparableOrCollapsed.iloc[sample]:
             # Convert the replacement time coming out of Pelicun (worker-days) into days by dividing by the number of workers
@@ -498,7 +509,8 @@ def main(args):  # noqa: C901, D103, PLR0915
         sys.stdout = captured_output
 
         try:
-            res = go_redi(building_dict=this_it_input)
+            res = go_redi(building_dict=this_it_input, seed=redi_seed)
+            redi_seed = None
         finally:
             # Reset sys.stdout to the original stdout
             sys.stdout = sys.__stdout__

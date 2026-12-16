@@ -330,16 +330,21 @@ def sampleNumber():  # noqa: D103
     return 0
 
 
-def randomFieldGenerator(data):  # noqa: N802, D103
-    # basicSettings.seed (optional) makes the random field repeatable; combined with the
-    # sample number so each sample still gets its own field. No seed: new field every run
-    seed = data.get('basicSettings', {}).get('seed')
-    if seed is None or seed == '':
+def uqSeed(aim):  # noqa: N802
+    """UQ sampling seed (UQ/samplingMethodData/seed) in the AIM file, None if not there."""
+    seed = aim.get('UQ', {}).get('samplingMethodData', {}).get('seed')
+    return None if seed is None or seed == '' else int(seed)
+
+
+def randomFieldGenerator(seed=None):  # noqa: N802, D103
+    # the UQ seed makes the random field repeatable; combined with the sample number so
+    # each sample still gets its own field. No seed: new field every run
+    if seed is None:
         return np.random.default_rng()
     return np.random.default_rng([int(seed), sampleNumber()])
 
 
-def createMaterial(data):  # noqa: N802, D103
+def createMaterial(data, seed=None):  # noqa: N802, D103
     eleStart = 0  # noqa: N806
     eleEnd = 0  # noqa: N806
     elevationStart = 0  # noqa: N806
@@ -348,7 +353,7 @@ def createMaterial(data):  # noqa: N802, D103
     totalHeight = 0  # noqa: N806
     randomMaterialList = ['PM4Sand_Random', 'PDMY03_Random', 'Elastic_Random']  # noqa: N806
     fn = open('material.tcl', 'w')  # noqa: SIM115, PTH123
-    rng = randomFieldGenerator(data)
+    rng = randomFieldGenerator(seed)
 
     for layer in reversed(data['soilProfile']['soilLayers']):
         if layer['eSize'] != 0:
@@ -389,4 +394,4 @@ if __name__ == '__main__':
 
     eventData = data['Events'][0]  # noqa: N816
 
-    createMaterial(eventData)
+    createMaterial(eventData, uqSeed(data))
