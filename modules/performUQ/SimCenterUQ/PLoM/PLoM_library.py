@@ -127,6 +127,18 @@ def K(eta, epsilon):  # noqa: N802
     return K, b
 
 
+def fix_signs(vectors):
+    """Give each column (an eigen/singular vector) a fixed sign: its largest entry is made positive.
+
+    The sign of an eigenvector is arbitrary and LAPACK libraries pick differently (Accelerate on
+    macOS, OpenBLAS on Linux/Windows), which made PLoM results platform dependent.
+    """
+    idx = np.argmax(np.abs(vectors), axis=0)
+    signs = np.sign(vectors[idx, np.arange(vectors.shape[1])])
+    signs[signs == 0] = 1
+    return vectors * signs
+
+
 def g(K, b):  # noqa: N803
     """>>> g((np.array([[1,0.5],[0.5,1]])), np.array([[1.5, 0.], [0., 1.5]]))
     (array([[ 0.57735027, -0.57735027],
@@ -142,6 +154,7 @@ def g(K, b):  # noqa: N803
     norm = np.diagonal(np.transpose(g).dot(b).dot(g))
     sqrt_norm = np.sqrt(1 / norm)
     g = np.multiply(g, sqrt_norm)
+    g = fix_signs(g)
     return g, eigenvalues
 
 
@@ -198,6 +211,7 @@ def PCA(x, tol):  # noqa: N802
     """  # noqa: D205, D400
     x_mean = mean(x)
     (phi, mu, v) = np.linalg.svd(x - x_mean)
+    phi = fix_signs(phi)  # only phi used below (v not)
     mu = mu / sqrt(len(x[0]) - 1)
     # plt.figure()
     # plt.plot(np.arange(len(mu)), mu)
@@ -278,6 +292,7 @@ def PCA2(C_h_hat_eta, beta, tol):  # noqa: N802, N803
     psi = psi[np.argsort(lambda_c, kind='mergesort', axis=0)[::-1], :]
     psi = np.transpose(psi)
     lambda_c = np.sort(lambda_c, kind='mergesort', axis=0)[::-1]
+    psi = fix_signs(psi)
     i = 1
     nu_c = 1
     while i < len(lambda_c) and not (
