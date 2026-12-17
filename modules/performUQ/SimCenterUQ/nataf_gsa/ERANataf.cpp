@@ -47,6 +47,12 @@ UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 #include <fstream>
 #include <iostream>
 #include <random>
+// boost::random distributions, not std:: ones: the std:: distributions (and std::shuffle) are
+// implementation defined, so with the same seed libstdc++ (Linux), libc++ (macOS) and MSVC
+// gave different samples. The boost ones give the same values on every platform.
+#include <boost/random/normal_distribution.hpp>
+#include <boost/random/uniform_int_distribution.hpp>
+#include <boost/random/uniform_real_distribution.hpp>
 #include <filesystem>
 #include "nlopt.hpp"
 #include <thread> // This is necessary for std::this_thread
@@ -449,8 +455,8 @@ double ERANataf::mvncdfR(Eigen::VectorXd u)
 		// a=-inf in genz
 		// b=u    in genz
 
-		std::default_random_engine generator;
-		std::uniform_real_distribution<double> distribution(0.0, 1.0);
+		std::mt19937 generator; // default seed; (std::default_random_engine is itself platform dependent)
+		boost::random::uniform_real_distribution<double> distribution(0.0, 1.0);
 
 		double errEst = 0;
 		int N = 0;
@@ -1413,7 +1419,7 @@ void ERANataf::sample(int nmc, jsonInput inp, int procno, vector<vector<double>>
 	int nreg = inp.nreg;
 	int nst = inp.nst;
 
-	std::normal_distribution<double> distribution(0.0, 1.0);
+	boost::random::normal_distribution<double> distribution(0.0, 1.0);
 
 	// For random samples
 	//vector<vector<double>> uvals(nmc, vector<double>(inp.nrv, 0.0));
@@ -1428,7 +1434,7 @@ void ERANataf::sample(int nmc, jsonInput inp, int procno, vector<vector<double>>
 	for (int nr = 0; nr < nreg; nr++) // if {0,1},{2,3}, nrg is 2
 	{
 		if (nmc > inp.resamplingSize[nr]) {
-			std::uniform_int_distribution<int> discrete_dist(0, inp.resamplingSize[nr] - 1);
+			boost::random::uniform_int_distribution<int> discrete_dist(0, inp.resamplingSize[nr] - 1);
 			for (int ns = 0; ns < nmc; ns++)
 			{
 				resampIDvals[ns][nr] = discrete_dist(generator);
@@ -1438,7 +1444,11 @@ void ERANataf::sample(int nmc, jsonInput inp, int procno, vector<vector<double>>
 		else {
 			std::vector<int> v(nmc); // vector with nmc ints.
 			std::iota(std::begin(v), std::end(v), 0); // Fill with 0, 1, ..., 99.
-			std::shuffle(v.begin(), v.end(), generator);
+			// Fisher-Yates shuffle (std::shuffle is implementation defined)
+			for (int i = nmc - 1; i > 0; i--) {
+				boost::random::uniform_int_distribution<int> pick(0, i);
+				std::swap(v[i], v[pick(generator)]);
+			}
 			for (int ns = 0; ns < nmc; ns++)
 			{
 				resampIDvals[ns][nr] = v[ns];
@@ -1451,7 +1461,7 @@ void ERANataf::sample(int nmc, jsonInput inp, int procno, vector<vector<double>>
 	//vector<vector<string>> discreteStrSamps(nmc, vector<string>(inp.nst,""));
 	for (int nstr = 0; nstr < nst; nstr++) // if {0,1},{2,3}, nrg is 2
 	{
-		std::uniform_int_distribution<int> discrete_dist(0, inp.discreteStrValues[nstr].size() - 1);
+		boost::random::uniform_int_distribution<int> discrete_dist(0, inp.discreteStrValues[nstr].size() - 1);
 
 		for (int ns = 0; ns < nmc; ns++)
 		{
