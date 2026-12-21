@@ -579,11 +579,11 @@ OpenSeesPreprocessor::processDamping(ofstream &s) {
       int KcommSwitch = 0;
       int KinitSwitch = 0;
 
-      if (strcmp(dampingT,"Initial"))
+      if (strcmp(dampingT,"Initial") == 0)
 	KinitSwitch = 1;
-      else if (strcmp(dampingT,"Current"))
+      else if (strcmp(dampingT,"Current") == 0)
 	KcurrSwitch = 1;
-      else if (strcmp(dampingT,"Committed"))
+      else if (strcmp(dampingT,"Committed") == 0)
 	KcommSwitch = 1;
 
       if (dampingRatio == 0.0) {

@@ -237,39 +237,15 @@ def main(aimName, evtName, getRV):  # noqa: C901, N803, D103, PLR0915
             (len(selected_taps), len(selected_taps), nSampPoints), dtype=np.complex128
         )
         startTime = time.time()  # noqa: N806, F841
-        # TODO: works only if the selected taps are is continuous  # noqa: TD002
-        selected_taps_tmp = np.concatenate(
-            [selected_taps, [selected_taps[-1] + 1]]
-        )  # zero is dummy that will not appear in the analysis
 
         print('Training cross power spectrum density..')  # noqa: T201
         t_init = time.time()
 
-        nloop = (len(d) - 1) * (len(d) - 1)
-        for i in range(1, len(d)):
-            for j in range(1, len(d)):
-                if np.mod((i - 1) * (len(d) - 1) + j, round(nloop / 10)) == 0:
-                    print(  # noqa: T201
-                        f'{((i - 1) * (len(d) - 1) + j) / nloop * 100:.0f} % completed'
-                    )
-
-                kk = np.arange(d[i - 1], d[i])
-                ll = np.arange(d[j - 1], d[j])
-                # ii = np.arange(selected_taps_tmp[d[i-1]],selected_taps_tmp[d[i]])
-                # jj = np.arange(selected_taps_tmp[d[j-1]],selected_taps_tmp[d[j]])
-                ii = selected_taps_tmp[kk]
-                jj = selected_taps_tmp[ll]
-
-                [s, f_target] = cpsd_matlab(
-                    Cp_norm[:, ii - 1],
-                    Cp_norm[:, jj - 1],
-                    wind_size,
-                    nover,
-                    nfft,
-                    fp,
-                )  # -1 because tab1 is at column 0
-                # cpsd_all[kk,ll] = s
-                s_target[d[i - 1] : d[i], d[j - 1] : d[j]] = s
+        # all tap pairs at once: each tap's segment FFTs are computed once instead of
+        # once per pair (scipy csd per pair was O(tap^2) FFTs, the bulk of the run time)
+        f_target = cpsd_all_taps(
+            s_target, Cp_norm[:, selected_taps - 1], wind_size, nover, nfft, fp
+        )  # -1 because tap 1 is at column 0
 
         print(f' - Elapsed time: {time.time() - t_init:.1f} seconds.\n')  # noqa: T201
 
@@ -780,6 +756,52 @@ def paretotails_icdf(pf, nl, nu, temp, my_cdf_vect, my_cdf_x):  # noqa: D103
     """
 
     return kernel, gpareto_param_lower, gpareto_param_upper  # noqa: F405
+
+
+def cpsd_all_taps(s_target, components, wind_size, nover, nfft, fp):  # noqa: D417
+    """Cross power spectral density of every pair of columns of components.
+
+    Fills s_target[a, b, :] with what cpsd_matlab / scipy.signal.csd gives for
+    components[:, a], components[:, b] (hann window, noverlap, nfft, fs=fp, constant
+    detrend, one-sided density, mean over segments) and returns the frequencies.
+    The windowed segment FFTs of each column are computed once, and the products
+    are formed a block of frequencies at a time to bound memory.
+    """
+    window = windows.hann(int(wind_size))
+    nperseg = len(window)
+    nover = int(nover)
+    nfft = int(nfft)
+    step = nperseg - nover
+    nSampPoints = int(nfft / 2 + 1)  # noqa: N806
+
+    if nfft < 2500:  # noqa: PLR2004
+        print('ERROR: time series is too short. Please put a longer duration')  # noqa: T201
+        exit(-1)  # noqa: PLR1722
+
+    nseg = (components.shape[0] - nover) // step
+    ncomp = components.shape[1]
+    scale = 1.0 / (fp * (window * window).sum())
+
+    # segment FFTs, frequency first: F[f, k, a]
+    F = np.empty((nSampPoints, nseg, ncomp), dtype=np.complex128)  # noqa: N806
+    for k in range(nseg):
+        seg = components[k * step : k * step + nperseg, :]
+        seg = (seg - seg.mean(axis=0)) * window[:, None]
+        F[:, k, :] = np.fft.rfft(seg, n=nfft, axis=0)
+
+    # S[a, b, f] = scale * mean_k conj(F[f, k, a]) * F[f, k, b], one-sided (x2 except DC/Nyquist)
+    chunk = max(1, int(32e6 // (16 * ncomp * ncomp)))
+    for f0 in range(0, nSampPoints, chunk):
+        f1 = min(f0 + chunk, nSampPoints)
+        Fc = F[f0:f1]  # noqa: N806
+        S = np.matmul(np.conj(np.swapaxes(Fc, 1, 2)), Fc) * (scale / nseg)  # noqa: N806
+        s_target[:, :, f0:f1] = np.moveaxis(S, 0, 2)
+    if nfft % 2:
+        s_target[:, :, 1:] *= 2
+    else:
+        s_target[:, :, 1:-1] *= 2
+
+    return np.fft.rfftfreq(nfft, 1.0 / fp)
 
 
 def cpsd_matlab(Components1, Components2, wind_size, nover, nfft, fp):  # noqa: N803, D103
