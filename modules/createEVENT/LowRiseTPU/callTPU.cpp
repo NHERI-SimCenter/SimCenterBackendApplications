@@ -34,7 +34,14 @@ callLowRise_TPU(const char *shape,
   slist1 = NULL;
   char url[256];
   
-  if ((strcmp(shape,"Flat") == 0) || (strcmp(shape,"Gable") == 0)) {
+  // only flat roofs supported (pitch 0.0); gable/pitched TPU cases not yet handled
+  if ((strcmp(shape,"Flat") != 0) || (strcmp(pitch,"0.0") != 0)) {
+    std::cerr << "Unsupported roof: " << shape << " pitch " << pitch
+              << " - only Flat roof with pitch 0.0 is currently supported\n";
+    return -4;
+  }
+
+  if (strcmp(shape,"Flat") == 0) {
 
     // TPU database moved; files now at e.g.
     // "https://minio.wind.arch.t-kougei.ac.jp/web/media/case/g080200/time_series_of_point_wind_pressure_15.mat"

@@ -239,6 +239,12 @@ int addEvent(json_t *generalInfo, json_t *currentEvent, json_t *outputEvent, boo
       }
 
       const char *roofType = json_string_value(roofTypeT);
+      // only flat roofs supported: tap positions for other roof types (e.g. TPU gable)
+      // are not mapped to the building faces by LowRiseTPU.py
+      if (roofType == NULL || strcmp(roofType,"Flat") != 0) {
+	std::cerr << "FATAL ERROR - roofType must be \"Flat\", got: " << (roofType ? roofType : "(not a string)") << "\n";
+	return -3;
+      }
       double modelHeight = json_number_value(modelHeightT) * lengthModelUnitConversion;
       double modelDepth = json_number_value(modelDepthT) * lengthModelUnitConversion;
       double modelBreadth = json_number_value(modelBreadthT) * lengthModelUnitConversion;
@@ -289,20 +295,18 @@ int addEvent(json_t *generalInfo, json_t *currentEvent, json_t *outputEvent, boo
 	double locY = json_number_value(json_object_get(jsonTap,"yLoc"));
 
 	// want to scale tap position to building(prototype) dimensions
-	if ((strcmp(roofType,"Flat") == 0) || (strcmp(roofType,"Gable") == 0)) { 
-	  if (face == 1 || face == 3) {
-	    locX = locX*breadth/modelBreadth;
-	    locY = locY*height/modelHeight;
-	  } else if (face == 2 || face == 4) {
-	    locX = locX*depth/modelDepth;
-	    locY = locY*height/modelHeight;
-	  } else {
-	    locX = locX*breadth/modelBreadth;
-	    locY = locY*height/modelDepth;
-	  }
-	  theTAPS[i].locX = locX;
-	  theTAPS[i].locY = locY;
+	if (face == 1 || face == 3) {
+	  locX = locX*breadth/modelBreadth;
+	  locY = locY*height/modelHeight;
+	} else if (face == 2 || face == 4) {
+	  locX = locX*depth/modelDepth;
+	  locY = locY*height/modelHeight;
+	} else {
+	  locX = locX*breadth/modelBreadth;
+	  locY = locY*height/modelDepth;
 	}
+	theTAPS[i].locX = locX;
+	theTAPS[i].locY = locY;
 
 	double *forces = new double[numFloors];
 	double *moments = new double[numFloors];

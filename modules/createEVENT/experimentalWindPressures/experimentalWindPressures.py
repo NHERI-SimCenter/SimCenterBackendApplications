@@ -594,7 +594,7 @@ def main(aimName, evtName, getRV):  # noqa: C901, N803, D103, PLR0915
 
     # some dummy values that will not be used in the analysis
     new_json['pitch'] = 0
-    new_json['roofType'] = 'flat'
+    new_json['roofType'] = 'Flat'
     new_json['incidenceAngle'] = 0
     #
     # %% Plots for verification of code

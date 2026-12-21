@@ -42,8 +42,8 @@ def parseTPU_LowRise_MatFile(matFileIn, windFileOutName):
     roofType = mat_contents['Roof_type'][0];
     if (roofType == 'flat roof'):
         roofType = 'Flat'
-    elif (roofType == 'gable roof'):
-        roofType = 'Gable'    
+    # gable roofs not yet supported: tap locations below only mapped for Flat,
+    # LowRiseTPU will reject any other roofType
 
     file.write("\"roofType\":\"" + roofType + "\",")
     file.write("\"windSpeed\":%f," % 22.0);
