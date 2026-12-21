@@ -691,7 +691,9 @@ def paretotails_icdf(pf, nl, nu, temp, my_cdf_vect, my_cdf_x):  # noqa: D103
     #
     idx1 = np.where(pf < nl)
     myX = -lower_temp  # noqa: N806
-    c, loc, scal = genpareto.fit(myX, loc=np.min(myX))
+    # loc fixed at the threshold (floc): with loc free the fit is ill-conditioned and
+    # round-off level differences (e.g. math libraries on Mac/Linux/Windows) changed the tails by up to 20%
+    c, loc, scal = genpareto.fit(myX, floc=np.min(myX))
     mydist = genpareto(c=c, loc=loc, scale=scal)
 
     icdf_vals[idx1] = -mydist.ppf(1 - (pf[idx1]) / (nl))
@@ -717,7 +719,7 @@ def paretotails_icdf(pf, nl, nu, temp, my_cdf_vect, my_cdf_x):  # noqa: D103
 
     idx3 = np.where(pf > nu)
     myX = upper_temp  # noqa: N806
-    c, loc, scal = genpareto.fit(myX, loc=np.min(myX))
+    c, loc, scal = genpareto.fit(myX, floc=np.min(myX))  # loc fixed, see lower tail
     mydist = genpareto(c=c, loc=loc, scale=scal)
 
     icdf_vals[idx3] = mydist.ppf(1 - (1 - pf[idx3]) / (1 - nu))
@@ -848,48 +850,31 @@ def fix_phases(vectors):
     return vectors * phases
 
 
-def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103
+def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103, ARG001
     S_F = s_target[:, :, 0:]  # do not exclude freq = 0 Hz  # noqa: N806
     f_full = f_target[0:]  # do not exclude freq = 0 Hz
 
     SpeN = f_full.shape[0]  # exclude freq = 0 Hz  # noqa: N806
 
-    Vs = np.zeros((ncomp, ncomp, SpeN), dtype=np.complex128)  # noqa: N806
-    Ds = np.zeros((ncomp, ncomp, SpeN))  # noqa: N806
+    # keep the l_mo largest modes, largest first
+    V = np.zeros((ncomp, l_mo, SpeN), dtype=np.complex128)  # noqa: N806
+    D1 = np.zeros((l_mo, 1, SpeN))  # noqa: N806
 
     #
-    # eigenvalue analysis in parallel
+    # eigenvalue analysis: the CPSD matrices are Hermitian, so eigh (real ascending eigenvalues)
+    # batched over chunks of frequencies; was pool.starmap(np.linalg.eig) one frequency at a time,
+    # which took ~15 min on Windows/Linux CI runners (seconds on Mac)
     #
-    iterables = ((S_F[:, :, ii],) for ii in range(SpeN))
+    chunk = max(1, int(32e6 // (16 * ncomp * ncomp)))  # ~32 MB of matrices per batch
     try:
-        result_objs = list(pool.starmap(np.linalg.eig, iterables))
+        for i0 in range(0, SpeN, chunk):
+            i1 = min(i0 + chunk, SpeN)
+            D_all, V_all = np.linalg.eigh(np.moveaxis(S_F[:, :, i0:i1], 2, 0))  # noqa: N806
+            for k in range(i1 - i0):
+                V[:, :, i0 + k] = fix_phases(V_all[k][:, ::-1][:, :l_mo])
+                D1[:, 0, i0 + k] = D_all[k][::-1][:l_mo]
     except MemoryError:
         err_exit('Low memory performing POD')
-
-    except KeyboardInterrupt:
-        print('Ctrl+c received, terminating and joining pool.')  # noqa: T201
-        try:
-            self.pool.shutdown()  # noqa: F405
-        except Exception:  # noqa: BLE001
-            sys.exit()
-
-    for ii in range(SpeN):
-        D_all = result_objs[ii][0]  # noqa: N806
-        V_all = result_objs[ii][1]  # noqa: N806
-        ind = np.argsort(D_all)
-        Ds[:, :, ii] = np.real(np.diag(D_all[ind]))
-        Vs[:, :, ii] = fix_phases(V_all[:, ind])
-
-    # Truncation
-    V = np.zeros((ncomp, l_mo, SpeN), dtype=np.complex128)  # noqa: N806
-    D0 = np.zeros((l_mo, l_mo, SpeN))  # noqa: N806
-    for tt in range(l_mo):
-        V[:, tt, :] = Vs[:, ncomp - 1 - tt, :]
-        D0[tt, tt, :] = Ds[ncomp - 1 - tt, ncomp - 1 - tt, :]
-
-    D1 = np.zeros((l_mo, 1, SpeN))  # noqa: N806
-    for ii in range(SpeN):
-        D1[:, 0, ii] = np.diag(D0[:, :, ii])
 
     return V, D1, SpeN
 
