@@ -122,6 +122,12 @@ callLowRise_TPU(const char *shape,
   curl_easy_setopt(hnd, CURLOPT_NOPROGRESS, 1L);
   curl_easy_setopt(hnd, CURLOPT_FOLLOWLOCATION, 1L);
   curl_easy_setopt(hnd, CURLOPT_FAILONERROR, 1L);  // 404 etc -> error, not an html/xml page saved as .mat
+  curl_easy_setopt(hnd, CURLOPT_CONNECTTIMEOUT, 60L);  // fail instead of hanging if site unreachable
+  curl_easy_setopt(hnd, CURLOPT_TIMEOUT, 600L);
+#ifdef _WIN32
+  // curl is built with OpenSSL, which has no CA certificates on Windows: use the Windows store
+  curl_easy_setopt(hnd, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+#endif
 
   /*
   curl_easy_setopt(hnd, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)326);

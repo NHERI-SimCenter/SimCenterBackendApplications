@@ -129,7 +129,11 @@ main(int argc, char **argv) {
       json_object_set(outputEvent,"units",units);
 
       // call function to fill in event details .. depends on getRV flag what is actually done
-      addEvent(generalInformation, inputEvent, outputEvent, doRV);
+      int status = addEvent(generalInformation, inputEvent, outputEvent, doRV);
+      if (status != 0) {
+        std::cerr << "FATAL ERROR - LowRiseTPU: failed to create event (error " << status << ")\n";
+        return 1;
+      }
 
       json_array_append(outputEventsArray, outputEvent);
     }
@@ -510,7 +514,11 @@ int addEvent(json_t *generalInfo, json_t *currentEvent, json_t *outputEvent, boo
       const char *depthBreadth = json_string_value(json_object_get(currentEvent,"depthBreadth"));
       const char *heightBreadth = json_string_value(json_object_get(currentEvent,"heightBreadth"));
       
-      callLowRise_TPU(roofType, heightBreadth, depthBreadth, pitch, incidenceAngle, "tmpSimCenterLowRiseTPU.mat");
+      int tpuStatus = callLowRise_TPU(roofType, heightBreadth, depthBreadth, pitch, incidenceAngle, "tmpSimCenterLowRiseTPU.mat");
+      if (tpuStatus != 0) {
+        std::cerr << "FATAL ERROR - LowRiseTPU: failed to get data from TPU database (error " << tpuStatus << ")\n";
+        return -4;
+      }
       
       //
       // invoke python and LowRiseTPU.py script to process the .mat file into json file
@@ -541,7 +549,15 @@ int addEvent(json_t *generalInfo, json_t *currentEvent, json_t *outputEvent, boo
       command = "python ";      
 #endif
       command += pyArgs;
-      system(command.c_str());
+      int pyStatus = system(command.c_str());
+      json_error_t pyError;
+      json_t *pyOutput = json_load_file("tmpSimCenterLowRiseTPU.json", 0, &pyError);
+      if (pyStatus != 0 || pyOutput == NULL) {
+        std::cerr << "FATAL ERROR - LowRiseTPU: '" << command << "' failed (exit " << pyStatus
+                  << "), tmpSimCenterLowRiseTPU.json not created\n";
+        return -5;
+      }
+      json_decref(pyOutput);
       //      std::cerr << "DONE PYTHON\n";
 
       // need to write empty event for EDP
