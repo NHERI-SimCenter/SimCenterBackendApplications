@@ -8,7 +8,9 @@ import os
 from fractions import Fraction
 
 import matplotlib as mpl
-import matplotlib.pyplot as plt
+
+mpl.use('Agg')  # figures only saved; no Tk (on Windows TCL_LIBRARY may point at OpenSees Tcl)
+import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np
 import pandas as pd
 from numpy.random import seed, uniform

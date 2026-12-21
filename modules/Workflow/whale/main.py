@@ -395,6 +395,8 @@ def run_command(command, app_category=''):
 
         if returncode != 0:
             log_error(f'return code: {returncode}')
+            # the app's output (e.g. a python traceback) into log.txt, so failures can be diagnosed
+            log_msg(str(result), prepend_timestamp=False)
 
         #
         # sy - error checking trial 2 : only for windows and python & additional try statement
