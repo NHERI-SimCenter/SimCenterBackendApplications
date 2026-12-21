@@ -810,6 +810,22 @@ def cpsd_matlab(Components1, Components2, wind_size, nover, nfft, fp):  # noqa: 
     return s_target, f_target
 
 
+def fix_phases(vectors):
+    """Give each column (an eigenvector) a fixed phase: its largest entry is made real and positive.
+
+    The phase (sign for real vectors) of an eigenvector is arbitrary and LAPACK libraries pick
+    differently (Accelerate on macOS, OpenBLAS on Linux, MKL on Windows), which made the
+    generated loads platform dependent for the same seed. Same approach as fix_signs in PLoM.
+    """
+    idx = np.argmax(np.abs(vectors), axis=0)
+    largest = vectors[idx, np.arange(vectors.shape[1])]
+    mag = np.abs(largest)
+    phases = np.ones_like(largest)
+    nz = mag > 0
+    phases[nz] = np.conj(largest[nz]) / mag[nz]
+    return vectors * phases
+
+
 def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103
     S_F = s_target[:, :, 0:]  # do not exclude freq = 0 Hz  # noqa: N806
     f_full = f_target[0:]  # do not exclude freq = 0 Hz
@@ -840,7 +856,7 @@ def perform_POD(s_target, f_target, ncomp, l_mo, pool):  # noqa: N802, D103
         V_all = result_objs[ii][1]  # noqa: N806
         ind = np.argsort(D_all)
         Ds[:, :, ii] = np.real(np.diag(D_all[ind]))
-        Vs[:, :, ii] = V_all[:, ind]
+        Vs[:, :, ii] = fix_phases(V_all[:, ind])
 
     # Truncation
     V = np.zeros((ncomp, l_mo, SpeN), dtype=np.complex128)  # noqa: N806

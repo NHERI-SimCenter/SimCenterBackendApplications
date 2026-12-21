@@ -261,9 +261,14 @@ Eigen::MatrixXcd stochastic::WittigSinha::complex_random_numbers() const {
 
   for (unsigned int i = 0; i < white_noise.rows(); ++i) {
     for (unsigned int j = 0; j < white_noise.cols(); ++j) {
-      white_noise(i, j) = std::complex<double>(
-          distribution_gen() * std::sqrt(0.5),
-          distribution_gen() * std::sqrt(std::complex<double>(-0.5)).imag());
+      // draw real then imaginary part in separate statements: the order
+      // function arguments are evaluated in is unspecified (clang left to
+      // right, gcc/msvc right to left), so drawing both inside the
+      // std::complex constructor call gave different histories per platform
+      double real_part = distribution_gen() * std::sqrt(0.5);
+      double imag_part =
+          distribution_gen() * std::sqrt(std::complex<double>(-0.5)).imag();
+      white_noise(i, j) = std::complex<double>(real_part, imag_part);
     }
   }
 
