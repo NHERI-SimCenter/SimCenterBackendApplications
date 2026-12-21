@@ -202,7 +202,7 @@ def ReadAIM(filenameAIM, getRV):  # noqa: C901, N802, N803, D103, PLR0915
                 )
                 u0, du0 = kinematics2d(a, freq, k, eps, h, t, z)
                 # Wave loads with Wheeler
-                p_tot = inline_load(u, du, D, CD, CM, rho)
+                p_tot = inline_load(u, du, du, D, rho, CD, CM=CM)[0]
                 vF[it] = trapezoid(p_tot, z)  # [N]
                 vM[it] = trapezoid(p_tot * (z - z_ref), z)  # [Nm]
 
@@ -210,7 +210,7 @@ def ReadAIM(filenameAIM, getRV):  # noqa: C901, N802, N803, D103, PLR0915
                     VFs[it, zi] = trapezoid(p_tot[: (zi + 1)], z[: (zi + 1)])
 
                 # Wave loads without Wheeler
-                # p_tot0 = inline_load(u0, du0, D, CD, CM, rho)
+                # p_tot0 = inline_load(u0, du0, du0, D, rho, CD, CM=CM)[0]
                 # vF0[it] = np.trapz(p_tot0, z)  # [N]
                 # vM0[it] = np.trapz(p_tot0 * (z - z_ref), z)  # [Nm]
 

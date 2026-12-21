@@ -746,6 +746,11 @@ writeDakotaInputFile(std::ostream &dakotaFile,
         trainingMethod = "random";
       if (strcmp(sampleMethod, "Monte Carlo") == 0)
         samplingMethod = "random";
+      // Dakota keywords are lower case: the UI gives "LHS"
+      if (strcmp(trainMethod, "LHS") == 0)
+        trainingMethod = "lhs";
+      if (strcmp(sampleMethod, "LHS") == 0)
+        samplingMethod = "lhs";
 
 
       dakotaFile << "environment \n method_pointer = 'SurrogateMethod' \n tabular_data \n tabular_data_file = 'dakotaTab.out'\n";
@@ -762,7 +767,7 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       dakotaFile << " sampling \n samples = " << trainingSamples << "\n seed = " << trainingSeed << "\n sample_type = "
                  << trainingMethod << "\n\n";
 
-      dakotaFile << "model \n id_model = 'TrainingModel' \n single \n interface_pointer = 'SimulationInterface'";
+      dakotaFile << "model \n id_model = 'TrainingModel' \n single \n interface_pointer = 'SimulationInterface'\n\n"; // newline: writeRV starts with 'variables'
       const char * calFileName = new char[1];
       std::string emptyString;
       std::vector<double> scaleFactors;
@@ -796,6 +801,8 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       std::string samplingMethod(sampleMethod);
       if (strcmp(sampleMethod, "Monte Carlo") == 0)
         samplingMethod = "random";
+      if (strcmp(sampleMethod, "LHS") == 0)  // Dakota keywords are lower case
+        samplingMethod = "lhs";
 
       dakotaFile << "environment \n  tabular_data \n tabular_data_file = 'a.out'\n\n"; // a.out for trial data
       const char * calFileName = new char[1];

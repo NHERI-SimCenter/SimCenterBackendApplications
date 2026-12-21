@@ -17,7 +17,6 @@ defaultRC()
 import matplotlib as mpl  # noqa: E402
 from numpy.random import seed, uniform  # noqa: E402
 from welib.hydro.morison import *  # noqa: E402, F403
-from welib.hydro.morison import inline_load  # noqa: E402
 from welib.hydro.spectra import jonswap  # noqa: E402
 from welib.hydro.wavekin import *  # noqa: E402, F403
 from welib.hydro.wavekin import elevation2d, kinematics2d, wavenumber  # noqa: E402
