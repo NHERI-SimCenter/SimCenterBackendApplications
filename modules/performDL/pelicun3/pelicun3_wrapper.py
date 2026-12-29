@@ -97,6 +97,11 @@ def set_seed_from_uq(dl_args, *keys):
     pelicun reads its seed from DL/Options/Seed in the --filenameDL file, so it is written
     there (an existing DL/Options/Seed is left alone). keys (e.g. sample or world number)
     give each pelicun run its own random stream derived from the one UQ seed.
+
+    Only when DL has content (the damage and loss model is given). An empty DL tells pelicun
+    to build the model itself (auto-population, which also sets the sample size); a DL holding
+    only the seed would stop that, and pelicun fails with 'Sample size not provided'.
+    pelicun has no other place for the seed then, so those runs are not seeded.
     """
     if '--filenameDL' not in dl_args:
         return
@@ -106,7 +111,7 @@ def set_seed_from_uq(dl_args, *keys):
 
     seed = config.get('UQ', {}).get('samplingMethodData', {}).get('seed')
     dl = config.get('DL')
-    if seed in (None, '') or not isinstance(dl, dict):
+    if seed in (None, '') or not isinstance(dl, dict) or not dl:
         return
     options = dl.setdefault('Options', {})
     if options.get('Seed') is not None:
