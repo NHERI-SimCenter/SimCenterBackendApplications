@@ -14,7 +14,7 @@ import json
 from brails.utils import Importer
 from pyproj import Geod
 from pyproj import CRS
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
 # ───────────────────────── interactive input ─────────────────────────
 def ask_float(prompt: str, default: str | None = None) -> float:
