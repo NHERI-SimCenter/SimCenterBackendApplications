@@ -29,9 +29,7 @@ FORWARD_TABLES = {
 }
 
 
-def create_results(
-    run_dir, workflow_input, *, run_success=True, screen_output=''
-):
+def create_results(run_dir, workflow_input, *, run_success=True, screen_output=''):
     """
     Write uq_results.json in run_dir.
 

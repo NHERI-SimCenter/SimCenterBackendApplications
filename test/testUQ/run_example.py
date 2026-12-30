@@ -119,7 +119,9 @@ def set_up(src_dir, app_dir, work_dir):
     # the desktop applications still read these old names, the backend does not
     for old, new in OLD_NAMES.items():
         if old in data and new not in data:
-            raise ValueError(f'input.json uses the old name "{old}": rename it "{new}"')
+            raise ValueError(
+                f'input.json uses the old name "{old}": rename it "{new}"'
+            )
     for name in ('Applications', 'UQ'):
         if name not in data:
             raise ValueError(f'input.json has no "{name}" entry')
@@ -184,7 +186,12 @@ def run_workflow(app_dir, run_dir, input_file):
     # whale deletes files in the run directory when it starts, so log next to it
     with (run_dir.parent / 'workflow.log').open('w', encoding='utf-8') as log:
         return subprocess.run(
-            command, cwd=run_dir, env=env, stdout=log, stderr=subprocess.STDOUT, check=False
+            command,
+            cwd=run_dir,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
         ).returncode
 
 
@@ -212,7 +219,9 @@ def check_uq_results(run_dir, reference, stat_rtol, strict):
     if status['state'] != 'completed':
         raise RuntimeError(f'the analysis failed: {status.get("message")}')
     if not reference.exists():
-        print(f'FAIL: there is no reference {reference}\nthe results are in {results}')
+        print(
+            f'FAIL: there is no reference {reference}\nthe results are in {results}'
+        )
         return 1
     return compareUQResults.compare(
         reference, results, 1e-5, 1e-8, stat_rtol, strict, quiet=False
@@ -223,7 +232,11 @@ def print_failure(error, work_dir):
     """Print why a run failed, and the end of the log of the workflow."""
     log = work_dir / 'workflow.log'
     print(f'FAIL: {error}. End of {log}:')
-    print('\n'.join(log.read_text(encoding='utf-8', errors='replace').splitlines()[-25:]))
+    print(
+        '\n'.join(
+            log.read_text(encoding='utf-8', errors='replace').splitlines()[-25:]
+        )
+    )
 
 
 def create_parser(description):
@@ -231,17 +244,30 @@ def create_parser(description):
     p = argparse.ArgumentParser(
         description=description, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('example', type=Path, help='example directory, e.g. Examples/qfem-0001')
-    p.add_argument('--app-dir', type=Path, required=True, help='directory containing "applications"')
-    p.add_argument('--work-dir', type=Path, required=True, help='directory to run in')
-    p.add_argument('--stat-rtol', type=float, default=0.01, help='see compareUQResults.py')
+    p.add_argument(
+        'example', type=Path, help='example directory, e.g. Examples/qfem-0001'
+    )
+    p.add_argument(
+        '--app-dir',
+        type=Path,
+        required=True,
+        help='directory containing "applications"',
+    )
+    p.add_argument(
+        '--work-dir', type=Path, required=True, help='directory to run in'
+    )
+    p.add_argument(
+        '--stat-rtol', type=float, default=0.01, help='see compareUQResults.py'
+    )
     p.add_argument('--strict', action='store_true', help='see compareUQResults.py')
     return p
 
 
 def main():
     p = create_parser(__doc__)
-    p.add_argument('--reference', type=Path, help='default: <example>/out/uq_results.json')
+    p.add_argument(
+        '--reference', type=Path, help='default: <example>/out/uq_results.json'
+    )
     a = p.parse_args()
     example = a.example.resolve()
     reference = a.reference or example / 'out' / 'uq_results.json'

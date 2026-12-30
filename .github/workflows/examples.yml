@@ -1,0 +1,178 @@
+name: Examples
+
+# Runs the examples of the desktop applications with the backend only (no interface).
+#   build:    build the backend once, with makeLinux.sh
+#   examples: for each application, run what is in its Examples/ExamplesCI.txt, except
+#             what is in its Examples/backendExamplesSkipCI.txt, and compare the results
+#             with those in Examples/<ex>/out (test/testUQ/run_ci_examples.sh)
+# The build.yml of each application runs the same examples through its interface.
+
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - 'modules/**'
+      - 'test/testUQ/**'
+      - 'CMakeLists.txt'
+      - 'conanfile.py'
+      - 'makeLinux.sh'
+      - '.github/workflows/examples.yml'
+  pull_request:
+    branches: [master]
+    paths: *paths
+  workflow_dispatch:   # the button on GitHub, e.g. after changing examples
+
+concurrency:
+  group: examples-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # keep these in sync with the build.yml of the applications
+  # (not DAKOTA_VERSION: the build scripts read that as the 624-style number)
+  DAKOTA_RELEASE: 6.24.0
+  DAKOTA_ASSET: dakota-6.24.0-public-rhel8.Linux.x86_64-cli.tar.gz
+  # OpenSees: CI artifacts until OpenSees publishes release assets (expire 2027-03-13)
+  OPENSEES_RUN_ID: 49158192849
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblapack-dev libblas-dev libcurl4-openssl-dev
+
+      - name: Install Conan
+        run: |
+          python -m pip install "conan>=2,<3"
+          conan profile detect --force
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-ubuntu-24.04-${{ hashFiles('conanfile.py') }}
+          restore-keys: conan-ubuntu-24.04-
+
+      - name: Build backend
+        run: bash ./makeLinux.sh
+
+      # tar, as artifacts do not keep the execute permissions
+      - name: Package backend
+        run: tar czf applications.tgz applications
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-linux
+          path: applications.tgz
+          retention-days: 7
+
+  examples:
+    name: ${{ matrix.app }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:   # packages: the extra of nheri-simcenter with the Python packages
+          - { app: quoFEM, packages: quofem }
+          - { app: EE-UQ, packages: eeuq }
+          - { app: WE-UQ, packages: weuq }
+          - { app: HydroUQ, packages: hydrouq }
+          - { app: PBE, packages: pbe }
+    steps:
+      - name: Checkout backend
+        uses: actions/checkout@v4
+        with:
+          path: backend
+
+      - name: Checkout the examples of ${{ matrix.app }}
+        uses: actions/checkout@v4
+        with:
+          repository: NHERI-SimCenter/${{ matrix.app }}
+          ref: master
+          path: app
+          sparse-checkout: Examples
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download backend
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-linux
+
+      - name: Unpack backend
+        run: tar xzf applications.tgz -C backend
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblapack-dev libblas-dev
+
+      - name: Python packages
+        run: python -m pip install "nheri-simcenter[${{ matrix.packages }}]>=0.9.51"
+
+      - name: Cache Dakota
+        id: dakota-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dakota
+          key: dakota-${{ env.DAKOTA_ASSET }}
+
+      - name: Download Dakota
+        if: steps.dakota-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dakota"
+          gh release download "v$DAKOTA_RELEASE" -R snl-dakota/dakota -p "$DAKOTA_ASSET" -O - \
+            | tar xz -C "$RUNNER_TEMP/dakota" --strip-components=1
+
+      - name: Download OpenSees
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenSees_Ubuntu
+          repository: OpenSees/OpenSees
+          run-id: ${{ env.OPENSEES_RUN_ID }}
+          # artifacts of another repo: use repo/org secret OPENSEES_TOKEN (read-only PAT) if set
+          github-token: ${{ secrets.OPENSEES_TOKEN || github.token }}
+          path: ${{ runner.temp }}/opensees
+
+      - name: Set PATH
+        run: |
+          chmod +x "$RUNNER_TEMP/opensees/bin/"*
+          echo "$RUNNER_TEMP/dakota/bin"   >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/opensees/bin" >> "$GITHUB_PATH"
+          echo "TCL_LIBRARY=$RUNNER_TEMP/opensees/library" >> "$GITHUB_ENV"
+
+      - name: Check the tools
+        run: |
+          dakota --version
+          echo 'puts "OpenSees ok"; exit' | OpenSees
+
+      - name: Run examples
+        run: backend/test/testUQ/run_ci_examples.sh app/Examples backend "$RUNNER_TEMP/runs"
+
+      - name: Upload run directories
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-${{ matrix.app }}
+          path: ${{ runner.temp }}/runs
+          retention-days: 7
+          if-no-files-found: ignore

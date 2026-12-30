@@ -27,7 +27,10 @@ import sys
 import compareUQResults
 import run_example
 
-RECOVERY_FILES = ('REDi_output/redi_summary_stats.json', 'ATC138_output/summary.json')
+RECOVERY_FILES = (
+    'REDi_output/redi_summary_stats.json',
+    'ATC138_output/summary.json',
+)
 
 
 def get_values(item, name=''):
@@ -78,7 +81,9 @@ def compare_losses(reference, results, stat_rtol, strict):
     if bad:
         print(f'FAIL: DL.json: these differ: {bad}')
         return 1
-    print(f'PASS (statistics): DL.json: mean and std within stat-rtol={stat_rtol}: {differ}')
+    print(
+        f'PASS (statistics): DL.json: mean and std within stat-rtol={stat_rtol}: {differ}'
+    )
     return 0
 
 
@@ -103,7 +108,9 @@ def compare_recovery(name, reference, results, stat_rtol, strict):
         print(f'PASS: {name}: {len(ref)} values match')
         return 0
     # percentiles can jump when a few realizations change, mean and std do not
-    bad = [k for k in differ if k.endswith(('.mean', '.std')) and not same(k, stat_rtol)]
+    bad = [
+        k for k in differ if k.endswith(('.mean', '.std')) and not same(k, stat_rtol)
+    ]
     if strict or bad:
         print(f'FAIL: {name}: these differ: {bad or differ}')
         return 1
@@ -132,9 +139,13 @@ def main():
             raise RuntimeError('no DL.json')
         reference = references / 'DL.json'
         if not reference.exists():
-            print(f'FAIL: there is no reference {reference}\nthe results are in {losses}')
+            print(
+                f'FAIL: there is no reference {reference}\nthe results are in {losses}'
+            )
             return 1
-        result = max(result, compare_losses(reference, losses, a.stat_rtol, a.strict))
+        result = max(
+            result, compare_losses(reference, losses, a.stat_rtol, a.strict)
+        )
 
         for name in RECOVERY_FILES:
             files = (references / name, run_dir / name)
