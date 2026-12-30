@@ -241,8 +241,7 @@ class runPLoM:
             'Command to run:', ' '.join(command_line)
         )  # for debugging
 
-        dakotaTabPath = os.path.join(self.work_dir, 'dakotaTab.out')  # noqa: PTH118, N806
-        print(dakotaTabPath)  # noqa: T201
+        uqResultsPath = os.path.join(self.work_dir, 'uq_results.json')  # noqa: PTH118, N806
 
         # try:
         #     os.system(command_line)
@@ -327,11 +326,11 @@ class runPLoM:
             self.errlog.exit('Dakota did not run successfully')
 
         # Verify expected output exists
-        if not os.path.exists(dakotaTabPath):  # noqa: PTH110
+        if not os.path.exists(uqResultsPath):  # noqa: PTH110
             print(  # noqa: T201
                 'runPLoM._run_simulation: Dakota finished without creating the expected output file.'
             )
-            print(f'Expected file missing: {dakotaTabPath}')  # noqa: T201
+            print(f'Expected file missing: {uqResultsPath}')  # noqa: T201
             if completed is not None:
                 if completed.stdout:
                     print('---- STDOUT ----')  # noqa: T201
@@ -345,15 +344,24 @@ class runPLoM:
         # os.remove('sc_dakota_plom.json')
 
         if runType in ['run', 'runningLocal', 'runningRemote']:
-            # create the response.csv file from the dakotaTab.out file
+            # create the response.csv file from the uq_results.json of the simulations
             os.chdir(run_dir)
             if bldg_id is not None:
                 os.chdir(bldg_id)
-            dakota_out = pd.read_csv(
-                'dakotaTab.out', sep=r'\s+', header=0, index_col=0
-            )
-            # save to csv
-            dakota_out.to_csv('response.csv')
+            with open('uq_results.json', encoding='utf-8') as f:  # noqa: PTH123
+                uq_results = json.load(f)
+            if 'modelRuns' not in uq_results['data']:
+                self.errlog.exit(
+                    'The simulations to create the PLoM training data failed: '
+                    f"{uq_results['status'].get('message')}"
+                )
+            runs = uq_results['data']['modelRuns']
+            pd.DataFrame(
+                {
+                    heading: runs['data'][i :: runs['numCol']]
+                    for i, heading in enumerate(['%eval_id', *runs['headings'][1:]])
+                }
+            ).to_csv('response.csv', index=False)
             # create a IM.csv file
             self._compute_IM(run_dir, pythonEXE)
             # collect IMs and RVs to the PLoM_variables.csv and EDPs to PLoM_responses.csv

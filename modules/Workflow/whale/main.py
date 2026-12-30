@@ -428,6 +428,58 @@ def run_command(command, app_category=''):
         return result, returncode
 
 
+def create_response_csv(run_dir='.', sort_by_event=False):  # noqa: FBT002
+    """
+    Create response.csv, the runs as Pelicun reads them, from uq_results.json.
+
+    Parameters
+    ----------
+    run_dir: str or Path
+        The directory uq_results.json is in, and response.csv is written to.
+    sort_by_event: bool
+        Sort the runs by the number at the end of their eventID, if they have one.
+
+    Raises
+    ------
+    ValueError
+        If uq_results.json has no runs, e.g. because the analysis failed.
+    """
+    with (Path(run_dir) / 'uq_results.json').open(encoding='utf-8') as f:
+        results = json.load(f)
+
+    # the first of these tables that the analysis has: the samples it was run to get,
+    # or else the model runs, or what a surrogate predicted if its runs were not saved
+    for name in (
+        'posteriorSamples',
+        'generatedSamples',
+        'modelRuns',
+        'surrogatePredictions',
+    ):
+        if name in results['data']:
+            table = results['data'][name]
+            break
+    else:
+        reason = results['status'].get('message', 'it has no table of runs')
+        msg = f'no runs in uq_results.json: {reason}'
+        raise ValueError(msg)
+
+    # the values are stored row by row, the first column is the run number
+    num_columns = table['numCol']
+    columns = {
+        heading: table['data'][i::num_columns]
+        for i, heading in enumerate(table['headings'])
+    }
+    runs = pd.DataFrame(columns).set_index(table['headings'][0])
+    runs.index.name = '%eval_id'
+
+    if sort_by_event and 'eventID' in runs.columns:
+        events = [int(e.split('x')[-1]) for e in runs['eventID']]
+        runs = runs.iloc[np.argsort(events), :]
+        runs.index = np.arange(runs.shape[0])
+
+    runs.to_csv(Path(run_dir) / 'response.csv')
+
+
 def show_warning(warning_msg):  # noqa: D103
     warnings.warn(UserWarning(warning_msg))  # noqa: B028
 
@@ -2675,54 +2727,27 @@ class Workflow:
                     prepend_blank_space=False,
                 )
 
-                # create the response.csv file from the dakotaTab.out file
+                # create the response.csv file from the uq_results.json file
                 os.chdir(aimDir)
 
                 if asst_id is not None:
                     os.chdir(asst_id)
 
+                # if the DL is coupled with response estimation, we need to sort the results
+                DL_app = self.workflow_apps.get('DL', None)  # noqa: N806
+
+                # FMK
+                # if asst_id is not None:
+                # KZ: 10/19/2022, minor patch
+                if asst_id is not None and DL_app is not None:
+                    DL_app = DL_app.get('Buildings')  # noqa: N806
+
+                is_coupled = DL_app is not None and DL_app.pref.get('coupled_EDP')
+
                 try:
-                
-                    # Open the file and count the number of lines (rows)
-                    with open('dakotaTab.out', 'r') as file:
-                        num_rows = sum(1 for line in file)
-                    if num_rows<2:
-                        raise RuntimeError(f"dakotaTab.out is empty")
-                        
-                    # sy, abs - added try-statement because dakota-reliability does not write DakotaTab.out
-                    dakota_out = pd.read_csv(
-                        'dakotaTab.out', sep=r'\s+', header=0, index_col=0
-                    )
-
-                    # if the DL is coupled with response estimation, we need to sort the results
-                    DL_app = self.workflow_apps.get('DL', None)  # noqa: N806
-
-                    # FMK
-                    # if asst_id is not None:
-                    # KZ: 10/19/2022, minor patch
-                    if asst_id is not None and DL_app is not None:
-                        DL_app = DL_app['Buildings']  # noqa: N806
-
-                    if DL_app is not None:
-                        is_coupled = DL_app.pref.get('coupled_EDP', None)
-
-                        if is_coupled:
-                            if 'eventID' in dakota_out.columns:
-                                events = dakota_out['eventID'].values  # noqa: PD011
-                                events = [int(e.split('x')[-1]) for e in events]
-                                sorter = np.argsort(events)
-                                dakota_out = dakota_out.iloc[sorter, :]
-                                dakota_out.index = np.arange(dakota_out.shape[0])
-
-                    dakota_out.to_csv('response.csv')
-
-                    # log_msg('Response simulation finished successfully.', prepend_timestamp=False)# sy - this message was showing up when quoFEM analysis failed
-
-                except:  # noqa: E722
-                    log_msg(
-                        'dakotaTab.out not found. Response.csv not created.',
-                        prepend_timestamp=False,
-                    )
+                    create_response_csv(sort_by_event=is_coupled)
+                except (OSError, ValueError) as e:
+                    log_msg(f'response.csv not created: {e}', prepend_timestamp=False)
 
             elif self.run_type in ['set_up', 'runningRemote']:
                 log_msg(
