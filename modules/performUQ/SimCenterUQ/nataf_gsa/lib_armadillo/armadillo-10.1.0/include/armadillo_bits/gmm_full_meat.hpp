@@ -2186,6 +2186,12 @@ gmm_full<eT>::km_iterate(const Mat<eT>& X, const uword max_iter, const bool verb
       }
     #else
       {
+      // SimCenter: these 3 lines are from Armadillo 12.8.4; without them the sums of the
+      // earlier iterations are included, and the results differ from those with OpenMP
+      acc_hefts.zeros();
+      acc_means.zeros();
+      last_indx.zeros();
+      
       uword* acc_hefts_mem = acc_hefts.memptr();
       uword* last_indx_mem = last_indx.memptr();
       
