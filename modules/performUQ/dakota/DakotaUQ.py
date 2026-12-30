@@ -18,6 +18,8 @@ import stat
 import subprocess
 import sys
 
+import dakota_results
+
 
 def main(args):  # noqa: C901, D103
     parser = argparse.ArgumentParser()
@@ -157,6 +159,14 @@ def main(args):  # noqa: C901, D103
                 file.write(result.decode('utf-8'))
         else:
             pass
+
+        # write uq_results.json, also when Dakota failed
+        dakota_results.create_results(
+            cwd,
+            data,
+            run_success=run_success,
+            screen_output=result.decode('utf-8', errors='replace'),
+        )
 
         if not run_success:
             # noqa: RUF100, W293

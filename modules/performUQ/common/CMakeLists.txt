@@ -22,7 +22,7 @@ install(FILES
     gp_ab_algorithm.py gp_model.py principal_component_analysis.py
     space_filling_doe.py tmcmc.py safer_cholesky.py
     kernel_density_estimation.py config_utilities.py logging_utilities.py
-    log_likelihood_functions.py
+    log_likelihood_functions.py uq_results_helper.py
     DESTINATION ${_rel})
 
 add_subdirectory(ERAClasses)

@@ -4,4 +4,5 @@ install(FILES
     tmcmcFunctions.py defaultLogLikeScript.py processInputs.py calibration_utilities.py
     mainscript_tmcmc.py mainscript_hierarchical_bayesian.py
     preprocess_hierarchical_bayesian.py mwg_sampler.py loglike_script.py
+    ucsd_results.py
     DESTINATION ${_rel})

@@ -230,6 +230,7 @@ def MCMC_MH(  # noqa: N802, D103, PLR0913
 ):
     all_proposals = []
     all_PLP = []  # noqa: N806
+    model_runs = []  # the proposal and the prediction of each run
 
     # deltas = propose(np.zeros(len(current)), Em, Nm_steps)
     deltas = rng.multivariate_normal(np.zeros(len(current)), Em, Nm_steps)
@@ -256,6 +257,7 @@ def MCMC_MH(  # noqa: N802, D103, PLR0913
                 locShiftList,
                 workflowDriver,
             )
+            model_runs.append((proposal, prediction_proposal.flatten()))
 
             if np.isnan(likelihood_proposal):
                 likelihood_proposal = -np.inf
@@ -287,6 +289,7 @@ def MCMC_MH(  # noqa: N802, D103, PLR0913
         all_proposals,
         all_PLP,
         prediction_current,
+        model_runs,
     )
 
 

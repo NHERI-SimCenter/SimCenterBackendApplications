@@ -6,12 +6,17 @@ modified: Aakash Bangalore Satish, NHERI SimCenter, UC Berkeley
 import csv
 import multiprocessing as mp
 import os
+import sys
 from multiprocessing import Pool
+from pathlib import Path
 
 import numpy as np
 import tmcmcFunctions
 from numpy.random import SeedSequence, default_rng
 from runFEM import runFEM
+
+sys.path.append(str(Path(__file__).resolve().parent.parent / 'common'))
+import uq_results_helper  # noqa: E402
 
 
 def write_stage_start_info_to_logfile(  # noqa: D103
@@ -152,6 +157,28 @@ def write_data_to_tab_files(  # noqa: D103
     logfile.write('\n\t\t==========================')
     logfile.flush()
     os.fsync(logfile.fileno())
+
+
+def write_model_runs(
+    working_directory, model_parameters, edp_names_list, edp_lengths_list, model_runs
+):
+    """Add the parameters and the predictions of model runs to modelRuns.out."""
+    names = list(model_parameters['names'])
+    # the covariance multipliers, which are the last parameters, are not model inputs
+    num_inputs = sum(not name.endswith('.CovMultiplier') for name in names)
+    del names[num_inputs:]
+    for edp, length in zip(edp_names_list, edp_lengths_list):
+        if length == 1:
+            names.append(edp)
+        else:
+            names.extend(f'{edp}_{i + 1}' for i in range(length))
+
+    uq_results_helper.append_runs(
+        Path(working_directory) / 'modelRuns.out',
+        names,
+        [parameters[:num_inputs] for parameters, _ in model_runs],
+        [predictions for _, predictions in model_runs],
+    )
 
 
 def write_data_to_csvfile(  # noqa: D103
@@ -350,6 +377,13 @@ def run_TMCMC(  # noqa: C901, N802, PLR0913
         tab_file_name='dakotaTabPrior.out',
         predictions=prediction_values,
     )
+    write_model_runs(
+        working_directory,
+        model_parameters,
+        edp_names_list,
+        edp_lengths_list,
+        list(zip(sample_values, prediction_values)),
+    )
 
     total_log_evidence = 0
 
@@ -497,7 +531,15 @@ def run_TMCMC(  # noqa: C901, N802, PLR0913
             all_proposals,
             all_PLP,  # noqa: N806
             preds_list,
+            model_runs_list,
         ) = zip(*results)
+        write_model_runs(
+            working_directory,
+            model_parameters,
+            edp_names_list,
+            edp_lengths_list,
+            [run for model_runs in model_runs_list for run in model_runs],
+        )
         # for next beta
         sample_values = np.asarray(samples_list)
         log_likelihood_values = np.asarray(loglikes_list)

@@ -1,4 +1,5 @@
 import argparse  # noqa: INP001, D100
+import json
 import os
 import platform
 import shlex
@@ -6,6 +7,8 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+
+import ucsd_results
 
 
 def main(args):  # noqa: D103
@@ -68,6 +71,10 @@ def main(args):  # noqa: D103
         else:
             # Print success if no error occurs
             print('SUCCESS')  # noqa: T201
+
+        # write uq_results.json, also when the analysis failed
+        with (template_dir / workflowInput).open(encoding='utf-8') as f:
+            ucsd_results.create_results(tmp_simcenter_dir, json.load(f))
 
 
 if __name__ == '__main__':

@@ -25,6 +25,7 @@ import convergence_metrics
 import numpy as np
 import pandas as pd
 import pydantic
+import uq_results_helper
 import uq_utilities
 from adaptive_doe import AdaptiveDesignOfExperiments
 from gp_model import create_gp_model
@@ -1362,6 +1363,14 @@ class GP_AB_Algorithm:
                 dakota_tab_prior_path, sep='\t', index=False, header=final_headers
             )
             print(f'Saved: {dakota_tab_prior_path}')
+
+            # --- modelRuns.out, the runs used to train the GP ---
+            uq_results_helper.append_runs(
+                'modelRuns.out',
+                [*rv_names_list[: self.inputs.shape[1]], *pred_headers],
+                self.inputs,
+                self.outputs,
+            )
 
     def _save_gp_ab_progress(self):
         """Save the current progress of the GP-AB Algorithm to a file."""

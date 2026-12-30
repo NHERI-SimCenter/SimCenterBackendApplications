@@ -104,6 +104,7 @@ def main():
     # Remove any previous output files
     (args.working_dir / 'dakotaTab.out').unlink(missing_ok=True)
     (args.working_dir / 'dakotaTabPrior.out').unlink(missing_ok=True)
+    (args.working_dir / 'modelRuns.out').unlink(missing_ok=True)
 
     # Load JSON input file
     inputs = load_json(args.template_dir / args.input_file)

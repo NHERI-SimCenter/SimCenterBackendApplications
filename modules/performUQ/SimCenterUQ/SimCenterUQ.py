@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import simcenteruq_results
+
 
 def main(args):  # noqa: D103
     parser = argparse.ArgumentParser()
@@ -146,8 +148,13 @@ def main(args):  # noqa: D103
             print('DONE SUCESS')  # noqa: T201
         except subprocess.CalledProcessError as e:
             result = e.output  # noqa: F841
-            returncode = e.returncode  # noqa: F841
+            returncode = e.returncode
             print('DONE FAIL')  # noqa: T201
+
+        # write uq_results.json, also when the analysis failed
+        simcenteruq_results.create_results(
+            workdir_main, data, run_success=returncode == 0
+        )
 
 
 if __name__ == '__main__':
