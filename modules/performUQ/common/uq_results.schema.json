@@ -1,0 +1,165 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "uq_results.json",
+    "description": "The results file that every UQ application writes. See ../README.md",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["resultType", "status", "summary", "data"],
+    "properties": {
+        "resultType": {
+            "description": "The type of analysis: forward, sensitivity, reliability, calibration, optimization, bayesianCalibration, surrogate, plom, or a name of its own if none of these fits",
+            "type": "string",
+            "minLength": 1
+        },
+        "status": {
+            "description": "Can have other entries, e.g. terminationCode",
+            "type": "object",
+            "required": ["state"],
+            "properties": {
+                "state": { "enum": ["completed", "failed"] },
+                "message": { "description": "The reason, if it failed; the warnings, if there are any, if it completed", "type": "string", "minLength": 1 }
+            }
+        },
+        "summary": { "description": "The answers. The entries depend on resultType, see below. For a type not listed there: one entry for each row of the table shown in the tools", "type": ["array", "object"] },
+        "data": {
+            "description": "The tables that apply to the analysis: those below, or others in the same form",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/table" },
+            "properties": {
+                "modelRuns": { "description": "Every run of the model: inputs and outputs", "$ref": "#/$defs/table" },
+                "priorSamples": { "description": "Parameters before the measured data are considered", "$ref": "#/$defs/table" },
+                "posteriorSamples": { "description": "Parameters after the measured data are considered", "$ref": "#/$defs/table" },
+                "surrogatePredictions": { "description": "Outputs from a surrogate, not from the model", "$ref": "#/$defs/table" },
+                "generatedSamples": { "description": "New samples generated from the model runs", "$ref": "#/$defs/table" }
+            }
+        }
+    },
+    "if": { "properties": { "status": { "properties": { "state": { "const": "failed" } } } } },
+    "then": {
+        "properties": {
+            "status": { "required": ["message"] },
+            "summary": { "type": "array", "maxItems": 0 },
+            "data": { "maxProperties": 0 }
+        }
+    },
+    "else": {
+        "properties": { "data": { "minProperties": 1 } },
+        "allOf": [
+            {
+                "if": { "properties": { "resultType": { "enum": ["forward", "bayesianCalibration"] } } },
+                "then": { "properties": { "summary": { "$ref": "#/$defs/statistics" } } }
+            },
+            {
+                "if": { "properties": { "resultType": { "const": "sensitivity" } } },
+                "then": { "properties": { "summary": { "$ref": "#/$defs/sobolIndices" } } }
+            },
+            {
+                "if": { "properties": { "resultType": { "const": "reliability" } } },
+                "then": { "properties": { "summary": { "$ref": "#/$defs/cdf" } } }
+            },
+            {
+                "if": { "properties": { "resultType": { "enum": ["calibration", "optimization"] } } },
+                "then": { "properties": { "summary": { "$ref": "#/$defs/bestValues" } } }
+            },
+            {
+                "if": { "properties": { "resultType": { "const": "surrogate" } } },
+                "then": { "properties": { "summary": { "$ref": "#/$defs/surrogateFit" } } }
+            },
+            {
+                "if": { "properties": { "resultType": { "const": "plom" } } },
+                "then": { "properties": { "summary": { "type": "object" } } }
+            }
+        ]
+    },
+    "$defs": {
+        "value": { "description": "null if it is not defined", "type": ["number", "null"] },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "table": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["headings", "numRow", "numCol", "nrv", "data"],
+            "properties": {
+                "headings": {
+                    "description": "Run #, then the inputs, then the outputs",
+                    "type": "array",
+                    "prefixItems": [{ "const": "Run #" }],
+                    "items": { "type": "string" },
+                    "minItems": 2
+                },
+                "numRow": { "type": "integer", "minimum": 1 },
+                "numCol": { "description": "The number of headings", "type": "integer", "minimum": 2 },
+                "nrv": { "description": "The number of columns that are inputs", "type": "integer", "minimum": 0 },
+                "data": {
+                    "description": "numRow x numCol values, row by row. null if a value is not a number, string for an input that is one",
+                    "type": "array",
+                    "items": { "type": ["number", "string", "null"] }
+                }
+            }
+        },
+        "statistics": {
+            "description": "One entry for each output and, for bayesianCalibration, each parameter. The kurtosis of a normal distribution is 3",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "mean", "stdDev", "skewness", "kurtosis"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "mean": { "$ref": "#/$defs/value" },
+                    "stdDev": { "$ref": "#/$defs/value" },
+                    "skewness": { "$ref": "#/$defs/value" },
+                    "kurtosis": { "$ref": "#/$defs/value" }
+                }
+            }
+        },
+        "sobolIndices": {
+            "description": "One entry for each output, with a value for each input or group of inputs",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "firstOrder", "total"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "firstOrder": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } },
+                    "total": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } }
+                }
+            }
+        },
+        "cdf": {
+            "description": "One entry for each output: points on its cumulative distribution function, three lists of the same length",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "responseLevel", "probability", "reliabilityIndex"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "responseLevel": { "$ref": "#/$defs/values" },
+                    "probability": { "$ref": "#/$defs/values", "description": "probability of failure, i.e. of the response exceeding responseLevel" },
+                    "reliabilityIndex": { "$ref": "#/$defs/values" }
+                }
+            }
+        },
+        "bestValues": {
+            "description": "One entry for each parameter",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "best_value"],
+                "properties": { "name": { "type": "string" }, "best_value": { "$ref": "#/$defs/value" } }
+            }
+        },
+        "surrogateFit": {
+            "description": "One entry for each output: how well the surrogate fits the model",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "NRMSE", "R2", "corrCoeff"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "NRMSE": { "$ref": "#/$defs/value" },
+                    "R2": { "$ref": "#/$defs/value" },
+                    "corrCoeff": { "$ref": "#/$defs/value" }
+                }
+            }
+        }
+    }
+}

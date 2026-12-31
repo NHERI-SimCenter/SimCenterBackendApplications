@@ -1,0 +1,147 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Input of a UQ application",
+    "description": "The entries of the workflow input file that a UQ application uses. The file has others, which it must ignore. See ../README.md",
+    "type": "object",
+    "required": ["randomVariables", "EDP", "UQ"],
+    "properties": {
+        "randomVariables": {
+            "description": "The inputs of the model",
+            "type": "array",
+            "items": { "$ref": "#/$defs/randomVariable" }
+        },
+        "correlationMatrix": {
+            "description": "n x n values, row by row, in the order of randomVariables. Not correlated if missing",
+            "type": "array",
+            "items": { "type": "number", "minimum": -1, "maximum": 1 }
+        },
+        "EDP": {
+            "description": "The outputs of the model, in the order of the values in results.out",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "length": { "description": "The number of values", "type": "integer", "minimum": 1, "default": 1 },
+                    "type": { "description": "field if the values are a series, e.g. in time", "enum": ["scalar", "field"], "default": "scalar" }
+                }
+            }
+        },
+        "UQ": {
+            "description": "The settings. All but uqType are defined by the UQ application",
+            "type": "object",
+            "required": ["uqType"],
+            "properties": {
+                "uqType": { "description": "The type of analysis, e.g. Forward Propagation", "type": "string" }
+            }
+        }
+    },
+    "$defs": {
+        "randomVariable": {
+            "type": "object",
+            "required": ["name", "distribution"],
+            "properties": {
+                "name": { "type": "string", "pattern": "^\\S+$" },
+                "inputType": {
+                    "description": "Parameters: the parameters of the distribution are given. Moments: mean and stdDev are. Dataset: dataDir is a file with samples",
+                    "enum": ["Parameters", "Moments", "Dataset"],
+                    "default": "Parameters"
+                },
+                "distribution": {
+                    "enum": [
+                        "Normal", "Lognormal", "Uniform", "Beta", "Weibull", "Gumbel", "Gamma",
+                        "Chisquare", "Exponential", "Truncated exponential", "Discrete",
+                        "ContinuousDesign", "Constant", "discrete_design_set_string"
+                    ]
+                }
+            },
+            "if": { "properties": { "inputType": { "const": "Dataset" } }, "required": ["inputType"] },
+            "then": { "required": ["dataDir"], "properties": { "dataDir": { "type": "string" } } },
+            "else": {
+                "if": { "properties": { "inputType": { "const": "Moments" } }, "required": ["inputType"] },
+                "then": { "$ref": "#/$defs/meanAndStdDev" },
+                "else": { "$ref": "#/$defs/parameters" }
+            }
+        },
+        "meanAndStdDev": {
+            "required": ["mean", "stdDev"],
+            "properties": { "mean": { "type": "number" }, "stdDev": { "type": "number", "minimum": 0 } }
+        },
+        "bounds": {
+            "required": ["lowerbound", "upperbound"],
+            "properties": { "lowerbound": { "type": "number" }, "upperbound": { "type": "number" } }
+        },
+        "parameters": {
+            "description": "The parameters that each distribution has",
+            "allOf": [
+                {
+                    "if": { "properties": { "distribution": { "const": "Normal" } } },
+                    "then": { "$ref": "#/$defs/meanAndStdDev" }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Lognormal" } } },
+                    "then": {
+                        "description": "mean and stdDev of the variable, or lambda and zeta: those of its logarithm",
+                        "anyOf": [{ "$ref": "#/$defs/meanAndStdDev" }, { "required": ["lambda", "zeta"] }]
+                    }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Uniform" } } },
+                    "then": { "$ref": "#/$defs/bounds" }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Beta" } } },
+                    "then": { "$ref": "#/$defs/bounds", "required": ["alphas", "betas"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Weibull" } } },
+                    "then": { "required": ["shapeparam", "scaleparam"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Gumbel" } } },
+                    "then": { "required": ["alphaparam", "betaparam"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Gamma" } } },
+                    "then": { "required": ["k", "lambda"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Chisquare" } } },
+                    "then": { "required": ["k"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Exponential" } } },
+                    "then": { "required": ["lambda"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Truncated exponential" } } },
+                    "then": { "description": "between a and b", "required": ["lambda", "a", "b"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Discrete" } } },
+                    "then": {
+                        "required": ["Values", "Weights"],
+                        "properties": { "Values": { "type": "array" }, "Weights": { "type": "array", "items": { "type": "number" } } }
+                    }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "ContinuousDesign" } } },
+                    "then": {
+                        "description": "Not random: a parameter to calibrate or optimize",
+                        "$ref": "#/$defs/bounds",
+                        "required": ["initialpoint"]
+                    }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "Constant" } } },
+                    "then": { "required": ["value"] }
+                },
+                {
+                    "if": { "properties": { "distribution": { "const": "discrete_design_set_string" } } },
+                    "then": { "required": ["elements"], "properties": { "elements": { "type": "array" } } }
+                }
+            ]
+        }
+    }
+}
