@@ -906,7 +906,10 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       int numLevels = json_array_size(levels);
 
       dakotaFile << "environment \n tabular_data \n tabular_data_file = 'dakotaTab.out' \n\n";
-      dakotaFile << "method, \n global_reliability " << gpMethod << " \n"; // seed " << seed;
+      dakotaFile << "method, \n global_reliability " << gpMethod << " \n";
+      int seed = json_integer_value(json_object_get(reliabilityMethodData, "seed"));
+      if (seed > 0) // older input files have no seed, Dakota then picks one
+        dakotaFile << " seed = " << seed << " \n";
       dakotaFile << " distribution complementary \n"; // probability of exceeding the level
 
       dakotaFile << " \n num_response_levels = ";
