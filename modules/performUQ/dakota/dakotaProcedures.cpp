@@ -850,6 +850,8 @@ writeDakotaInputFile(std::ostream &dakotaFile,
         dakotaFile << "method, \n local_reliability \n mpp_search " << mppMethod
                    << " \n integration " << intMethod << " \n";
       }
+      // probabilities are those of failure, i.e. of the response exceeding the level
+      dakotaFile << " distribution complementary \n";
 
       json_t *levels =  json_object_get(reliabilityMethodData, "probabilityLevel");
       if (levels == NULL) {
@@ -905,6 +907,7 @@ writeDakotaInputFile(std::ostream &dakotaFile,
 
       dakotaFile << "environment \n tabular_data \n tabular_data_file = 'dakotaTab.out' \n\n";
       dakotaFile << "method, \n global_reliability " << gpMethod << " \n"; // seed " << seed;
+      dakotaFile << " distribution complementary \n"; // probability of exceeding the level
 
       dakotaFile << " \n num_response_levels = ";
       for (int i = 0; i < numResponses; i++)
@@ -942,7 +945,8 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       int numLevels = json_array_size(levels);
 
       dakotaFile << "environment \n tabular_data \n tabular_data_file = 'dakotaTab.out' \n\n";
-      dakotaFile << "method, \n importance_sampling \n " << isMethod << " \n samples = " << numSamples << "\n seed = " << seed << "\n\n";
+      dakotaFile << "method, \n importance_sampling \n " << isMethod << " \n samples = " << numSamples << "\n seed = " << seed << "\n";
+      dakotaFile << " distribution complementary \n\n"; // probability of exceeding the level
 
       //   std::string emptyString;
       //   writeRV(dakotaFile, theRandomVariables, emptyString, rvList);

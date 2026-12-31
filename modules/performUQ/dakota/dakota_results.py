@@ -105,9 +105,9 @@ def _read_sensitivity(run_dir, uq_data):  # noqa: ARG001
 
 
 def _read_reliability(run_dir, uq_data):  # noqa: ARG001
-    """Reliability analysis: the probability of each response level."""
+    """Reliability analysis: the probability of exceeding each response level."""
     lines = _read_lines(run_dir / 'dakota.out')
-    start = 'Cumulative Distribution Function (CDF) for '
+    start = 'Complementary Cumulative Distribution Function (CCDF) for '
 
     summary = []
     for i, line in enumerate(lines):
@@ -117,12 +117,12 @@ def _read_reliability(run_dir, uq_data):  # noqa: ARG001
         # after two lines of headings, one line for each level
         for row in lines[i + 3 :]:
             # columns are 19 wide, and are blank if the method does not give them
-            columns = [row[j : j + 19].strip() for j in (0, 19, 38)]
+            columns = [row[j : j + 19].strip() for j in (0, 19, 38, 57)]
             try:
                 levels.append([float(c) if c else None for c in columns])
             except ValueError:
                 break
-            if columns == ['', '', '']:
+            if not any(columns):
                 levels.pop()
                 break
         summary.append(
@@ -130,7 +130,11 @@ def _read_reliability(run_dir, uq_data):  # noqa: ARG001
                 'name': line[len(start) :].strip().rstrip(':'),
                 'responseLevel': [level[0] for level in levels],
                 'probability': [level[1] for level in levels],
-                'reliabilityIndex': [level[2] for level in levels],
+                # global reliability only gives the general index, in the last column
+                'reliabilityIndex': [
+                    level[2] if level[2] is not None else level[3]
+                    for level in levels
+                ],
             }
         )
 
