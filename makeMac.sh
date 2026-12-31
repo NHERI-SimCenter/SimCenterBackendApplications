@@ -7,7 +7,27 @@
 # SOLN: you need a brew install of libomp, issue:
 #           brew install libomp
 
+# NOTE: You need to use conan>2
+#  -- here is a Check Conan is installed from ChatGPT
+if ! command -v conan >/dev/null 2>&1; then
+    echo "ERROR: Conan is not installed"
+    exit 1
+fi
+
+# Get Conan major version
+CONAN_MAJOR=$(conan --version | awk '{split($3,v,"."); print v[1]}')
+
+if [ "$CONAN_MAJOR" -lt 2 ]; then
+    echo "ERROR: Conan 2 or newer is required"
+    exit 1
+fi
+
+echo "Conan version OK: $(conan --version)"
+
+#
 # define the compilers
+#
+
 export CC=clang
 export CXX=clang++
 export CMAKE_ARGS=-DCMAKE_POLICY_VERSION_MINIMUM=3.5
@@ -51,7 +71,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+#
 # Define a helper to print error and stop without closing the terminal
+#
+
 die() {
     echo "$1"
     exit 1
