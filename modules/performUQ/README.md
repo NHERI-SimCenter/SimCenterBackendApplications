@@ -143,6 +143,49 @@ run: the other outputs of the run are used, and this one is `null` in the result
 
 ## 4. What it writes
 
+One file with the results, `uq_results.json`. For the input in section 2, with only 4 samples,
+it looks like this:
+
+```json
+{
+    "resultType": "forward",
+    "status": {
+        "state": "completed"
+    },
+    "summary": [
+        {
+            "name": "Node_3_Disp_2",
+            "mean": 7.38618,
+            "stdDev": 0.186181,
+            "skewness": 1.18106,
+            "kurtosis": 5.11744
+        }
+    ],
+    "data": {
+        "modelRuns": {
+            "headings": ["Run #", "E", "P", "Node_3_Disp_2"],
+            "numRow": 4,
+            "numCol": 4,
+            "nrv": 2,
+            "data": [
+                1, 191.125, 22.9645, 7.36615,
+                2, 188.491, 23.7853, 7.64597,
+                3, 176.797, 21.9548, 7.20565,
+                4, 197.976, 25.5701, 7.32696
+            ]
+        }
+    }
+}
+```
+
+- `summary` has the answers: `Node_3_Disp_2` has a mean of 7.39 and a standard deviation of 0.19.
+- `modelRuns` has a line for each run of the model. Run 1 is the one shown in section 3: `E` and
+  `P` are the values in `params.in`, and `Node_3_Disp_2` is the value in `results.out`.
+- `numRow` and `numCol` are the size of the table. `nrv` is the number of columns that are
+  inputs, here two: `E` and `P`.
+
+The tools show the summary as a table, and `modelRuns` as a table and a chart.
+
 - **UQ-9** It **must** write `uq_results.json` in the run directory, as given by the schema:
   - `resultType`: the type of analysis, e.g. `forward`. If none in the schema fits, it can
     use a name of its own
