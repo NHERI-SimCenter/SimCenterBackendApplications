@@ -40,9 +40,10 @@ import math
 import sys
 
 # keys not compared: free text (copy of dakota.out) and values that change run to run
-# (ElapsedTime, valTime: run times; valTime is the GP surrogate training time;
-#  dirPLoM, inpData, outData: absolute paths in PLoM results, differ per machine/run dir)
-SKIP_KEYS = {'general', 'ElapsedTime', 'valTime', 'dirPLoM', 'inpData', 'outData'}
+# (ElapsedTime, elapsedTime, valTime: run times; valTime is the GP surrogate training time;
+#  dirPLoM, inpData, outData: absolute paths in PLoM results, differ per machine/run dir;
+#  message: the text of the warnings of an analysis that completed)
+SKIP_KEYS = {'general', 'message', 'ElapsedTime', 'elapsedTime', 'valTime', 'dirPLoM', 'inpData', 'outData'}
 
 # spreadsheet columns not compared
 SKIP_COLUMNS = {'Run #', ''}

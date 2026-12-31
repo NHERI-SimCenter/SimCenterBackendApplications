@@ -50,19 +50,23 @@ def create_results(run_dir, workflow_input, *, run_success=True, screen_output='
     result_type, read_results = ANALYSES[uq_type]
 
     if not run_success:
-        error = _read_error(run_dir) or screen_output.strip()
-        helper.write_failure(run_dir, result_type, error or 'Dakota failed')
+        error = helper.read_messages(run_dir) or screen_output.strip()
+        error = helper.add_model_error(run_dir, error or 'Dakota failed')
+        helper.write_failure(run_dir, result_type, error)
         return
 
     try:
         summary, tables = read_results(run_dir, uq_data)
     except (OSError, ValueError, KeyError) as e:
         message = f'Could not read the Dakota results: {e!r}'
-        error = _read_error(run_dir)
+        error = helper.add_model_error(run_dir, helper.read_messages(run_dir))
         helper.write_failure(run_dir, result_type, f'{message}\n{error}'.strip())
         return
 
-    helper.write_results(run_dir, result_type, summary, tables)
+    # Dakota can write warnings and still complete
+    warnings = helper.read_messages(run_dir)
+    status = {'message': warnings} if warnings else {}
+    helper.write_results(run_dir, result_type, summary, tables, **status)
 
 
 def _read_forward(run_dir, uq_data):
@@ -268,14 +272,6 @@ def _read_output_names(path):
 
 def _read_lines(path):
     return path.read_text(encoding='utf-8', errors='replace').splitlines()
-
-
-def _read_error(run_dir):
-    """Return the text of dakota.err."""
-    path = run_dir / 'dakota.err'
-    if not path.exists():
-        return ''
-    return path.read_text(encoding='utf-8', errors='replace').strip()
 
 
 if __name__ == '__main__':

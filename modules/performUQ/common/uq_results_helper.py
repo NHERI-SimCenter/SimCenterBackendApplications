@@ -13,9 +13,20 @@ Nothing here depends on the engine. Only the standard library is used.
 
 import json
 import math
+import re
 from pathlib import Path
 
 RESULTS_FILE = 'uq_results.json'
+
+# what OpenSees writes when it starts, it says nothing about the model
+OPENSEES_BANNER = (
+    'OpenSees -- Open System',
+    'Pacific Earthquake Engineering Research Center',
+    'Version ',
+    '(c) Copyright',
+    'All Rights Reserved',
+    '(Copyright and Disclaimer',
+)
 
 
 def is_valid_number(value):
@@ -161,12 +172,59 @@ def make_table(headings, rows, num_inputs):
     }
 
 
+def read_messages(run_dir, file_name='dakota.err'):
+    """
+    Return the errors and warnings an engine wrote to a file, '' if there are none.
+
+    A line that is repeated, e.g. a warning in each iteration, is given only once.
+    """
+    path = Path(run_dir) / file_name
+    if not path.exists():
+        return ''
+    lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+    return '\n'.join(dict.fromkeys(line.rstrip() for line in lines if line.strip()))
+
+
+def add_model_error(run_dir, message, max_lines=15):
+    """
+    Return message with what the model wrote, if message names a run that failed.
+
+    The run is named by its directory, e.g. workdir.4. The model writes to
+    workflow.err there; the last lines are used as they are where a script stopped.
+    """
+    match = re.search(r'workdir\.\d+', message)
+    if match is None:
+        return message
+    path = Path(run_dir) / match.group() / 'workflow.err'
+    if not path.exists():
+        return message
+
+    lines = [
+        line.rstrip()
+        for line in path.read_text(encoding='utf-8', errors='replace').splitlines()
+        if line.strip() and not line.strip().startswith(OPENSEES_BANNER)
+    ]
+    if not lines:
+        return message
+    text = '\n'.join(lines[-max_lines:])
+    return f'{message}\nThe model in {match.group()} wrote:\n{text}'
+
+
 def write_results(run_dir, result_type, summary, tables, **status):
     """
     Write uq_results.json for an analysis that completed.
 
-    Any other arguments are added to the status, e.g. terminationCode='count'.
+    Any other arguments are added to the status, e.g. terminationCode='count', or
+    message='...' for a warning the user should see with the results.
+
+    If every model run failed there are no results: the analysis failed too.
     """
+    runs = tables.get('modelRuns')
+    if runs and _all_runs_failed(runs):
+        message = f'All {runs["numRow"]} runs gave NaN, e.g. workdir.1'
+        write_failure(run_dir, result_type, add_model_error(run_dir, message))
+        return
+
     results = {
         'resultType': result_type,
         'status': {'state': 'completed', **status},
@@ -185,6 +243,15 @@ def write_failure(run_dir, result_type, message):
         'data': {},
     }
     _write_file(run_dir, results)
+
+
+def _all_runs_failed(table):
+    """Return True if no run in the table has a value for any output."""
+    n = table['numCol']
+    first = 1 + table['nrv']
+    return first < n and all(
+        value is None for i in range(first, n) for value in table['data'][i::n]
+    )
 
 
 def _to_json_value(item):

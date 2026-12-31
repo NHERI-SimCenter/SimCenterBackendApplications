@@ -22,6 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'common'))
 
 import uq_results_helper as helper  # noqa: E402
 
+# data of the user with more values than this is not copied to uq_results.json
+MAX_IMPORTED_VALUES = 10_000_000
+
 
 def create_results(run_dir, workflow_input, *, run_success=True):
     """
@@ -43,7 +46,11 @@ def create_results(run_dir, workflow_input, *, run_success=True):
     result_type, read_results = ANALYSES[uq_type]
 
     if not run_success:
-        error = _read_error(run_dir) or 'SimCenterUQ failed, see logFileSimUQ.txt'
+        # SimCenterUQ also uses dakota.err
+        error = helper.read_messages(run_dir)
+        error = helper.add_model_error(
+            run_dir, error or 'SimCenterUQ failed, see logFileSimUQ.txt'
+        )
         helper.write_failure(run_dir, result_type, error)
         return
 
@@ -51,10 +58,14 @@ def create_results(run_dir, workflow_input, *, run_success=True):
         summary, tables, status = read_results(run_dir, workflow_input)
     except (OSError, ValueError, KeyError, IndexError) as e:
         message = f'Could not read the SimCenterUQ results: {e!r}'
-        error = _read_error(run_dir)
+        error = helper.add_model_error(run_dir, helper.read_messages(run_dir))
         helper.write_failure(run_dir, result_type, f'{message}\n{error}'.strip())
         return
 
+    warnings = helper.read_messages(run_dir)
+    if warnings:
+        message = f'{status.get("message", "")}\n{warnings}'.strip()
+        status = {**status, 'message': message}
     helper.write_results(run_dir, result_type, summary, tables, **status)
 
 
@@ -68,7 +79,14 @@ def _read_forward(run_dir, workflow_input):
 
     method = workflow_input['UQ']['samplingMethodData']['method']
     if method != 'Multi-fidelity Monte Carlo':
-        return helper.summarize_columns(table, 1 + num_inputs), tables, {}
+        failed = sum(1 for row in rows if any(_is_nan(v) for v in row))
+        status = {}
+        if failed:
+            status['message'] = (
+                f'{failed} of {len(rows)} runs gave NaN and are left out of the '
+                'statistics'
+            )
+        return helper.summarize_columns(table, 1 + num_inputs), tables, status
 
     # the method combines the models, and estimates only these two statistics
     estimates = _read_json(run_dir / 'dakota.out')['QoI']
@@ -89,7 +107,7 @@ def _read_forward(run_dir, workflow_input):
     return summary, tables, {}
 
 
-def _read_sensitivity(run_dir, workflow_input):  # noqa: ARG001
+def _read_sensitivity(run_dir, workflow_input):
     """Sensitivity analysis: the Sobol indices of each output."""
     # dakota.out has sections, each with a title that starts with *
     sections = {}
@@ -114,13 +132,46 @@ def _read_sensitivity(run_dir, workflow_input):  # noqa: ARG001
             }
         )
 
+    status = {'elapsedTime': float(sections['elapsed time:'][0].split()[0])}
+    if sections['PCA'][0] == 'yes':
+        status['pca'] = {
+            'numComponents': int(sections['number of PCA components'][0]),
+            'varianceRatio': float(
+                sections['proportion of variance explained by PCA'][0]
+            ),
+        }
+
     if sections['data generation'][0] == 'Import Data Files':
-        return summary, {}, {}  # the user has the data, no model was run
+        num_outputs = int(sections['number of outputs'][0])
+        # the aggregated ones, if any, are first
+        outputs = sections['output names'][-num_outputs:]
+        return summary, _read_imported_data(workflow_input, outputs), status
 
     names, rows = helper.read_table_file(run_dir / 'dakotaTab.out')
     num_inputs = len(names) - int(sections['number of outputs'][0])
     table = helper.make_table(['Run #', *names], rows, num_inputs)
-    return summary, {'modelRuns': table}, {}
+    return summary, {'modelRuns': table}, status
+
+
+def _read_imported_data(workflow_input, outputs):
+    """
+    Return the tables if the user gave the data, and no model was run.
+
+    There is no table if a file is binary, or if there are too many values.
+    """
+    method_data = workflow_input['UQ']['samplingMethodData']
+    if 'bin' in (method_data['inpFiletype'], method_data['outFiletype']):
+        return {}
+
+    inputs = [rv['name'] for rv in workflow_input['randomVariables']]
+    input_rows = _read_data_file(method_data['inpFile'])
+    output_rows = _read_data_file(method_data['outFile'])
+    if len(input_rows) * (len(inputs) + len(outputs)) > MAX_IMPORTED_VALUES:
+        return {}
+
+    rows = [[i + 1, *x, *y] for i, (x, y) in enumerate(zip(input_rows, output_rows))]
+    table = helper.make_table(['Run #', *inputs, *outputs], rows, len(inputs))
+    return {'modelRuns': table}
 
 
 def _read_surrogate(run_dir, workflow_input):  # noqa: ARG001
@@ -204,22 +255,27 @@ def _read_csv(path):
     return names, columns
 
 
+def _read_data_file(path):
+    """Return the rows of a file of numbers separated by commas, spaces or tabs."""
+    lines = Path(path).read_text(encoding='utf-8').splitlines()
+    rows = [
+        line.replace(',', ' ').split() for line in lines if not line.startswith('%')
+    ]
+    return [[helper.to_value(v) for v in row] for row in rows if row]
+
+
 def _read_json(path):
     with path.open(encoding='utf-8') as f:
         return json.load(f)
 
 
+def _is_nan(value):
+    return isinstance(value, float) and math.isnan(value)
+
+
 def _to_number(value):
     """Return value, or None for the text 'null' that surrogateBuild.py writes."""
     return value if helper.is_valid_number(value) else None
-
-
-def _read_error(run_dir):
-    """Return the text of dakota.err, which SimCenterUQ also uses."""
-    path = run_dir / 'dakota.err'
-    if not path.exists():
-        return ''
-    return path.read_text(encoding='utf-8', errors='replace').strip()
 
 
 if __name__ == '__main__':
