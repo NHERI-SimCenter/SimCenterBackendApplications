@@ -59,6 +59,42 @@ UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 //#include <chrono>
 
+//
+// run a command and wait for it to finish, used to run the model
+//  - on macOS system() runs only one command at a time, even if called from different
+//    threads, so there the models would not run in parallel
+//
+
+#ifdef __APPLE__
+
+#include <cerrno>
+#include <spawn.h>
+#include <sys/wait.h>
+
+extern char **environ;
+
+static int runCommand(const char *command)
+{
+	char *const args[] = { (char *)"sh", (char *)"-c", (char *)command, NULL };
+	pid_t pid;
+	if (posix_spawn(&pid, "/bin/sh", NULL, NULL, args, environ) != 0)
+		return -1;
+
+	int status = -1;
+	while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
+		;
+	return status;
+}
+
+#else
+
+static int runCommand(const char *command)
+{
+	return system(command);
+}
+
+#endif
+
 double natafObjec(unsigned n, const double* rho0, double* grad, void* my_func_data);
 using boost::math::normal;
 
@@ -793,7 +829,7 @@ vector<vector<double>> ERANataf::simulateAppOnce(int i, string workingDirs, stri
 		string workflowDriver_string = "cd \"" + workDir + "\" && \"" + workDir + "/" + workflowDriver + "\"" ;
 		
 		const char* workflowDriver_char = workflowDriver_string.c_str();
-		system(workflowDriver_char);
+		runCommand(workflowDriver_char);
 		
 		//
 		// (5) get the values in "results.out"
