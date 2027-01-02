@@ -689,7 +689,7 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       writeResponse(dakotaFile, rootEDP, emptyString, false, false, edpList, calFileName, scaleFactors);
     }
 
-    else if (strcmp(method, "LHS") == 0) {
+    else if (strcmp(method, "LHS") == 0 || strcmp(method, "Binned LHS") == 0) {
 
       int numSamples = json_integer_value(json_object_get(samplingMethodData, "samples"));
       int seed = json_integer_value(json_object_get(samplingMethodData, "seed"));
@@ -701,6 +701,10 @@ writeDakotaInputFile(std::ostream &dakotaFile,
 
       if (sensitivityAnalysis == true)
         dakotaFile << "variance_based_decomp \n\n";
+
+      // main indices only, from the samples themselves: no additional model runs
+      if (strcmp(method, "Binned LHS") == 0)
+        dakotaFile << "vbd_sampling_method binned \n\n";
 
 
       const char * calFileName = new char[1];
@@ -774,6 +778,26 @@ writeDakotaInputFile(std::ostream &dakotaFile,
       std::string interfaceString("SimulationInterface");
       writeRV(dakotaFile, theRandomVariables, emptyString, rvList);
       writeInterface(dakotaFile, uqData, workflowDriver, interfaceString, evaluationConcurrency, saveWorkDirs);
+      writeResponse(dakotaFile, rootEDP, emptyString, false, false, edpList, calFileName, scaleFactors);
+
+    }
+
+    else if (sensitivityAnalysis == true && strcmp(method, "Polynomial Chaos Expansion") == 0) {
+
+      // fits a polynomial to the model runs, the indices come from its coefficients
+      int numSamples = json_integer_value(json_object_get(samplingMethodData, "samples"));
+      int seed = json_integer_value(json_object_get(samplingMethodData, "seed"));
+      int order = json_integer_value(json_object_get(samplingMethodData, "polynomialOrder"));
+
+      dakotaFile << "environment \n tabular_data \n tabular_data_file = 'dakotaTab.out' \n\n";
+      dakotaFile << "method,\n polynomial_chaos\n expansion_order = " << order << " \n collocation_points = " << numSamples
+                 << " \n seed = " << seed << "\n\nvariance_based_decomp \n\n";
+
+      const char * calFileName = new char[1];
+      std::string emptyString;
+      std::vector<double> scaleFactors;
+      writeRV(dakotaFile, theRandomVariables, emptyString, rvList);
+      writeInterface(dakotaFile, uqData, workflowDriver, emptyString, evaluationConcurrency, saveWorkDirs);
       writeResponse(dakotaFile, rootEDP, emptyString, false, false, edpList, calFileName, scaleFactors);
 
     }

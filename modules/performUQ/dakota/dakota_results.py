@@ -11,6 +11,7 @@ the tables. To support another type, write its function and add it to ANALYSES.
 """
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -27,6 +28,45 @@ FORWARD_TABLES = {
     'Gaussian Process Regression': 'surrogatePredictions',
     'Polynomial Chaos Expansion': 'surrogatePredictions',
 }
+
+
+def check_input(workflow_input):
+    """Return what is wrong with the input, '' if nothing: Dakota itself would not say."""
+    uq_data = workflow_input['UQ']
+    method_data = uq_data.get('samplingMethodData', {})
+    if (
+        uq_data.get('uqType') != 'Sensitivity Analysis'
+        or method_data.get('method') != 'Polynomial Chaos Expansion'
+    ):
+        return ''
+
+    n = len(workflow_input['randomVariables'])
+    matrix = workflow_input.get('correlationMatrix', [])
+    if any(value != 0 for i, value in enumerate(matrix) if i % (n + 1) != 0):
+        return (
+            'Polynomial Chaos Expansion cannot be used for the sensitivity of '
+            'correlated random variables.'
+        )
+
+    num_variables = sum(
+        rv['distribution'].lower() != 'constant'
+        for rv in workflow_input['randomVariables']
+    )
+    order = method_data['polynomialOrder']
+    num_terms = math.comb(num_variables + order, order)
+    if order < 1 or method_data['samples'] <= num_terms:
+        return (
+            f'A polynomial of order {order} in {num_variables} random variables has '
+            f'{num_terms} terms: the order must be at least 1 and there must be more '
+            'samples than terms, preferably twice as many.'
+        )
+    return ''
+
+
+def write_input_error(run_dir, workflow_input, message):
+    """Write uq_results.json for an analysis that is not run."""
+    result_type = ANALYSES[workflow_input['UQ']['uqType']][0]
+    helper.write_failure(Path(run_dir), result_type, message)
 
 
 def create_results(run_dir, workflow_input, *, run_success=True, screen_output=''):
@@ -80,28 +120,37 @@ def _read_forward(run_dir, uq_data):
 def _read_sensitivity(run_dir, uq_data):  # noqa: ARG001
     """Sensitivity analysis: the Sobol indices of each output."""
     lines = _read_lines(run_dir / 'dakota.out')
+    table = _read_samples(run_dir, 'dakotaTab.out')
+    headings = table['headings']
+    inputs = headings[1 : 1 + table['nrv']]
     ending = " Sobol' indices:"
 
     summary = []
     for i, line in enumerate(lines):
         if not line.endswith(ending):
             continue
-        first_order = {}
-        total = {}
-        # after a line of headings, one line for each input: main total name
-        for row in lines[i + 2 :]:
-            words = row.split()
-            if row.endswith(ending) or len(words) != 3:  # noqa: PLR2004
-                break
-            first_order[words[2]] = float(words[0])
-            total[words[2]] = float(words[1])
         name = line[: -len(ending)].strip()
+        # no value for an index Dakota does not give
+        first_order = dict.fromkeys(inputs)
+        total = dict.fromkeys(inputs)
+        # an output that is the same in all runs has no indices: those Dakota gives are noise
+        column = table['data'][headings.index(name) :: table['numCol']]
+        rows = lines[i + 2 :] if len(set(column)) > 1 else []
+        # after a line of headings, one line for each input: main total name,
+        # or main name if the method does not give the total ones
+        for row in rows:
+            words = row.split()
+            if row.endswith(ending) or len(words) not in (2, 3):
+                break
+            first_order[words[-1]] = float(words[0])
+            if len(words) == 3:  # noqa: PLR2004
+                total[words[-1]] = float(words[1])
         summary.append({'name': name, 'firstOrder': first_order, 'total': total})
 
     if not summary:
         msg = 'dakota.out has no Sobol indices'
         raise ValueError(msg)
-    return summary, {'modelRuns': _read_samples(run_dir, 'dakotaTab.out')}
+    return summary, {'modelRuns': table}
 
 
 def _read_reliability(run_dir, uq_data):  # noqa: ARG001

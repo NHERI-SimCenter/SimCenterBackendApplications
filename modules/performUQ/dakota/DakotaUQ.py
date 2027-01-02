@@ -73,6 +73,13 @@ def main(args):  # noqa: C901, D103
 
     thisScriptDir = os.path.dirname(os.path.realpath(__file__))  # noqa: PTH120, N806
 
+    # problems Dakota would not report
+    message = dakota_results.check_input(data)
+    if message:
+        dakota_results.write_input_error('..', data, message)
+        print('\nERROR. Dakota was not run: ' + message)  # noqa: T201
+        sys.exit(0)  # as below for a Dakota that failed
+
     preprocessorCommand = f'"{thisScriptDir}/preprocessDakota" "{inputFile}" "{workflow_driver}" "{workflow_driver1}" "{runType}" "{osType}" '  # noqa: N806
 
     subprocess.Popen(preprocessorCommand, shell=True).wait()  # noqa: S602
