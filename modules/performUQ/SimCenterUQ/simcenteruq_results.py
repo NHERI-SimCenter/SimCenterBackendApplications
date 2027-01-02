@@ -213,8 +213,10 @@ def _read_surrogate(run_dir, workflow_input):  # noqa: ARG001
 def _read_plom(run_dir, workflow_input):  # noqa: ARG001
     """PLoM: the results of its two steps, PCA and KDE."""
     results = _read_json(run_dir / 'dakota.out')
-    fields = ('pcaComp', 'pcaError', 'pcaEigen', 'kdeComp', 'kdeEigen')
-    summary = {field: results[field] for field in fields}
+    summary = {
+        'PCA_components': results['pcaComp'],
+        'KDE_components': results['kdeComp'],
+    }
 
     inputs, input_columns = _read_csv(run_dir / 'inputTab.out')
     outputs, output_columns = _read_csv(run_dir / 'outputTab.out')
@@ -226,6 +228,20 @@ def _read_plom(run_dir, workflow_input):  # noqa: ARG001
     columns = [*results['xPredict'].values(), *results['yPredict'].values()]
     if columns:
         tables['generatedSamples'] = _make_table(inputs, outputs, columns)
+
+    # how the number of components was chosen, one row for each possible component.
+    # The first PCA error is that without any, and eigenvalues not used are left out
+    errors = results['pcaError'][1:]
+    eigenvalues = results['pcaEigen'] + [None] * len(errors)
+    rows = [[i + 1, *values] for i, values in enumerate(zip(eigenvalues, errors))]
+    tables['principalComponents'] = helper.make_table(
+        ['Component', 'Eigenvalue', 'PCA error'], rows, 0
+    )
+    if results['kdeEigen']:
+        rows = [[i + 1, value] for i, value in enumerate(results['kdeEigen'])]
+        tables['diffusionMaps'] = helper.make_table(
+            ['Component', 'Eigenvalue'], rows, 0
+        )
 
     return summary, tables, {}
 
