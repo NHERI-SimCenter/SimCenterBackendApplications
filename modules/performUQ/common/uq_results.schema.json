@@ -157,7 +157,9 @@
                     "name": { "type": "string" },
                     "NRMSE": { "$ref": "#/$defs/value" },
                     "R2": { "$ref": "#/$defs/value" },
-                    "corrCoeff": { "$ref": "#/$defs/value" }
+                    "corrCoeff": { "$ref": "#/$defs/value" },
+                    "IQratio": { "description": "Share of the runs inside the 50% prediction interval, ideally 0.5", "$ref": "#/$defs/value" },
+                    "normalityPValue": { "$ref": "#/$defs/value" }
                 }
             }
         }

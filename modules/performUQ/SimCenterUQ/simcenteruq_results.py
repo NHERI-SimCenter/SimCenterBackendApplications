@@ -181,7 +181,7 @@ def _read_surrogate(run_dir, workflow_input):  # noqa: ARG001
     outputs = results['ylabels']
 
     summary = []
-    for name in outputs:
+    for name, varying_nugget in zip(outputs, results['doStochastic']):
         nugget = results['valNugget'].get(name)
         if results['doMultiFidelity']:  # low and high fidelity
             nugget = [results['valNugget1'][name], results['valNugget2'][name]]
@@ -191,7 +191,10 @@ def _read_surrogate(run_dir, workflow_input):  # noqa: ARG001
                 'NRMSE': _to_number(results['valNRMSE'][name]),
                 'R2': _to_number(results['valR2'][name]),
                 'corrCoeff': _to_number(results['valCorrCoeff'][name]),
+                'IQratio': _to_number(results['valIQratio'][name]),
+                'normalityPValue': _to_number(results['valPval'][name]),
                 'nugget': nugget,
+                'heteroscedastic': varying_nugget,
                 'modelParameters': results['modelInfo'].get(name),
             }
         )
@@ -203,11 +206,31 @@ def _read_surrogate(run_dir, workflow_input):  # noqa: ARG001
     # this file repeats the model runs before the predictions
     names, rows = helper.read_table_file(run_dir / 'surrogateTab.out')
     first = len(inputs) + len(outputs)
-    tables['surrogatePredictions'] = helper.make_table(
-        ['Run #', *names[first:]], [row[:1] + row[1 + first :] for row in rows], 0
-    )
+    headings = ['Run #', *names[first:]]
+    rows = [row[:1] + row[1 + first :] for row in rows]
 
-    return summary, tables, {'terminationCode': results['terminationCode']}
+    # the 50% prediction interval, which is not in that file
+    for key, ending in (('yPredict_PI_lb', 'q25'), ('yPredict_PI_ub', 'q75')):
+        headings += [f'{name}.{ending}_w_mnoise' for name in outputs]
+        columns = [results[key][name] for name in outputs]
+        rows = [[*row, *values] for row, values in zip(rows, zip(*columns))]
+    tables['surrogatePredictions'] = helper.make_table(headings, rows, 0)
+
+    high_fidelity = results['highFidelityInfo']
+    status = {
+        'terminationCode': results['terminationCode'],
+        'trainingSamples': high_fidelity['valSamp'],
+        'modelSimulations': high_fidelity['valSim'],
+        'targetNRMSE': high_fidelity['thrNRMSE'],
+        'logTransform': results['doLogtransform'],
+        'elapsedTime': results['valTime'],
+    }
+    if results['doMultiFidelity']:
+        low_fidelity = results['lowFidelityInfo']
+        status['trainingSamplesLF'] = low_fidelity['valSamp']
+        status['modelSimulationsLF'] = low_fidelity['valSim']
+
+    return summary, tables, status
 
 
 def _read_plom(run_dir, workflow_input):  # noqa: ARG001
