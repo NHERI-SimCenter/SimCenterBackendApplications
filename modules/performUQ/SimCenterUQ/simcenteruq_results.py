@@ -88,23 +88,71 @@ def _read_forward(run_dir, workflow_input):
             )
         return helper.summarize_columns(table, 1 + num_inputs), tables, status
 
-    # the method combines the models, and estimates only these two statistics
-    estimates = _read_json(run_dir / 'dakota.out')['QoI']
-    summary = [
-        {
-            'name': name,
-            'mean': mean,
-            'stdDev': std_dev,
-            'skewness': None,
-            'kurtosis': None,
-        }
-        for name, mean, std_dev in zip(
-            estimates['qoiNames'],
-            estimates['mean'],
-            estimates['standardDeviation'],
+    summary, models, status = _read_multi_fidelity(run_dir)
+    tables['models'] = models
+    return summary, tables, status
+
+
+def _read_multi_fidelity(run_dir):
+    """
+    Multi-fidelity Monte Carlo: it combines the models to estimate only the mean
+    and the standard deviation of the first one, the high-fidelity model.
+    """  # noqa: D205
+    results = _read_json(run_dir / 'dakota.out')
+    estimates = results['QoI']
+    names = estimates['qoiNames']
+    models = results['Info']['models']
+    high, low = models['model1'], models['model2']
+
+    summary = []
+    negative_variance = []
+    large_variability = []
+    for i, name in enumerate(names):
+        std_dev = estimates['standardDeviation'][i]
+        if not std_dev:  # 0 or null, the estimate of the variance was negative
+            std_dev = math.sqrt(high['modelVar'][i])
+            negative_variance.append(name)
+        if abs(low['mean_diff'][i]) > 0.3 * math.sqrt(low['modelVar'][i]):
+            large_variability.append(name)
+        summary.append(
+            {
+                'name': name,
+                'mean': estimates['mean'][i],
+                'stdDev': std_dev,
+                'skewness': None,
+                'kurtosis': None,
+                'speedUp_mean': estimates['speedUp'][i],
+                'speedUp_variance': estimates['speedUp'][i + len(names)],
+            }
         )
-    ]
-    return summary, tables, {}
+
+    messages = []
+    if results['Log_transform']:
+        messages.append('The mean and stdDev are of the logarithm of the outputs.')
+    if negative_variance:
+        messages.append(
+            'Warning: the estimate of the variance was negative, the stdDev shown is '
+            f'that of the high-fidelity runs: {", ".join(negative_variance)}.'
+        )
+    if large_variability:
+        messages.append(
+            'Warning: may not be accurate, as the model variability is very large: '
+            f'{", ".join(large_variability)}.'
+        )
+
+    rows = []
+    for i in range(1, len(models) + 1):
+        model = models[f'model{i}']
+        num_runs = model['nPilot'] + model['nAdd']
+        rows.append([i, num_runs, model['cost_sec_per_sim']])
+    table = helper.make_table(
+        ['Model', 'Number of runs', 'Seconds per run'], rows, 0
+    )
+
+    status = {'elapsedTime': results['AnalysisTime_sec']}
+    if messages:
+        status['message'] = '\n'.join(messages)
+    return summary, table, status
 
 
 def _read_sensitivity(run_dir, workflow_input):
