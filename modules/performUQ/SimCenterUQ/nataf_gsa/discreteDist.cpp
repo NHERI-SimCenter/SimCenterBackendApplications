@@ -202,7 +202,7 @@ double discreteDist::getQuantile(double p)
 		std::string errMSG = "Error running UQ engine: the quantile cannot be one";
 		theErrorFile.write(errMSG);
 	}
-	double icdfval= HUGE_VAL;
+	double icdfval= value[this->sortIdx.back()];  // the last value, if p is within the margin of 1
 	double cumwei=0;
 	for (int i : this->sortIdx)
 	{
